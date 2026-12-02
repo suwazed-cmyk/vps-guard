@@ -38,7 +38,8 @@ def parse_ssh(lines, now):
         m = RE_FAIL.search(p[1])
         if m:
             fails += 1
-            h = min(23, int((now - ts) // 3600))
+            # Baris log bisa sedikit lebih baru dari 'now' (journalctl dibaca setelah 'now' dicatat)
+            h = max(0, min(23, int((now - ts) // 3600)))
             hours[23 - h] += 1
             ip, user = m.group(3), m.group(2) or "(kosong)"
             ips[ip] = ips.get(ip, 0) + 1
@@ -505,14 +506,24 @@ class Collector(threading.Thread):
         return s
 
     def run(self):
+        # Putaran pertama tanpa cek apt (bisa belasan detik) supaya dasbor cepat tampil;
+        # cek apt menyusul di putaran kedua, 15 detik kemudian
+        self._upd_at = time.time()
+        first = True
         while True:
+            wait = self.EVERY
             try:
                 s = self.collect()
                 with self.lock:
                     self.snap = s
             except Exception:
-                log.exception("pengumpulan data gagal")
-            self._kick.wait(self.EVERY)
+                log.exception("pengumpulan data gagal, dicoba lagi 10 detik lagi")
+                wait = 10
+            if first and self.snap is not None:
+                first = False
+                self._upd_at = 0
+                wait = 15
+            self._kick.wait(wait)
             self._kick.clear()
 
     def get(self):

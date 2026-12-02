@@ -1,5 +1,11 @@
 # Catatan perubahan
 
+## 0.2.1
+
+- Perbaikan: pengumpulan data sering gagal (dasbor lama di "Mengumpulkan data…") bila ada percobaan login SSH tepat saat log dibaca.
+- Bila pengumpulan gagal, dicoba lagi setelah 10 detik, bukan 60 detik.
+- Saat baru dinyalakan, dasbor tampil dulu; cek pembaruan apt (yang lambat) menyusul 15 detik kemudian.
+
 ## 0.2.0
 
 - Tindakan satu klik dengan konfirmasi: pasang/matikan fail2ban, blokir/buka blokir IP, tutup/buka port dari internet, matikan/hidupkan login SSH dengan sandi, pasang pembaruan keamanan.
