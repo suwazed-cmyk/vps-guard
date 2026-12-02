@@ -87,6 +87,22 @@ class Actions:
                 pass
         return out[::-1]
 
+    @staticmethod
+    def block_days(days=7):
+        """Jumlah blokir IP manual yang berhasil per tanggal (YYYY-MM-DD), dari riwayat tindakan."""
+        since = time.time() - days * 86400
+        out = {}
+        for ln in read(AUDIT).splitlines():
+            try:
+                r = json.loads(ln)
+            except ValueError:
+                continue
+            a = r.get("action")
+            if r.get("ok") and isinstance(a, dict) and a.get("en") == "Block IP" and r.get("ts", 0) >= since:
+                d = time.strftime("%Y-%m-%d", time.localtime(r["ts"]))
+                out[d] = out.get(d, 0) + 1
+        return out
+
     def closed(self):
         return [(x["proto"], int(x["port"])) for x in self.state["closed"]]
 

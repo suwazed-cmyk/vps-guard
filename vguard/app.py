@@ -84,7 +84,8 @@ class App:
             from .demo import extra
             return dict(extra(), **st)
         a = self.actions
-        return dict(st, blocked=a.state["blocked"], closed=a.state["closed"], job=a.job_status(), history=a.history())
+        return dict(st, blocked=a.state["blocked"], closed=a.state["closed"], job=a.job_status(), history=a.history(),
+                    block_days=a.block_days())
 
     def save_settings(self, body, user, ip, snap):
         raw = body.get("settings")

@@ -64,7 +64,6 @@
 .vg-inline input{flex:1;font-family:var(--mono);font-size:13px}
 
 /* proses latar belakang & konfirmasi */
-.vg-job .logs{max-height:220px}
 .vg-cf p{margin:8px 0;line-height:1.5}
 .vg-cf ul{margin:8px 0;padding-left:20px;line-height:1.5}
 
@@ -102,6 +101,39 @@
 .vg-spark i{flex:1;background:var(--bad-dot);opacity:.55;border-radius:2px 2px 0 0}
 .vg-bars-lg{height:150px}
 .vg-hist-d{max-width:460px;overflow-wrap:anywhere}
+
+/* proses latar belakang: bilah progres tipis, tanpa log */
+.vg-progress{position:relative;display:flex;align-items:center;gap:10px;padding:11px 16px 13px;margin-bottom:14px;background:var(--surface);border:1px solid var(--primary-line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;font-size:13px}
+.vg-progress b{font-weight:600}
+.vg-spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--primary-100);border-top-color:var(--primary);animation:vg-spin .8s linear infinite;flex:none}
+@keyframes vg-spin{to{transform:rotate(360deg)}}
+.vg-pbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--primary-50);overflow:hidden}
+.vg-pbar i{position:absolute;top:0;bottom:0;width:35%;background:var(--primary);border-radius:2px;animation:vg-pbar 1.4s ease-in-out infinite}
+@keyframes vg-pbar{0%{left:-35%}100%{left:100%}}
+@media (prefers-reduced-motion:reduce){.vg-spin,.vg-pbar i{animation-duration:3s}}
+.vg-detail{text-align:left;margin-top:10px}
+.vg-detail summary{cursor:pointer;color:var(--primary);font-size:13px;font-weight:600}
+.vg-detail .logs{margin-top:8px;max-height:160px;font-size:11.5px}
+
+/* statistik pemblokiran */
+.vg-bstat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:22px;align-items:stretch}
+.vg-bstat-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vg-bstat-c{padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2)}
+.vg-bstat-c .l{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.vg-bstat-c .v{font-family:var(--mono);font-size:22px;font-weight:600;margin:4px 0 2px}
+.vg-lg{display:inline-block;width:9px;height:9px;border-radius:2px;flex:none}
+.vg-lg.f{background:var(--primary)} .vg-lg.m{background:var(--warn-dot)}
+.vg-bstat-ch{display:flex;flex-direction:column;min-width:0}
+.vg-sbars{flex:1;display:flex;align-items:stretch;gap:10px;min-height:150px}
+.vg-sb{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.vg-sb-n{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--text-2);height:15px}
+.vg-sb-col{flex:1;width:100%;max-width:46px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;border-radius:4px;background:var(--surface-2)}
+.vg-sb-col i{display:block;width:100%;border-radius:3px}
+.vg-sb-col i.f{background:var(--primary)} .vg-sb-col i.m{background:var(--warn-dot)}
+.vg-sb-d{font-size:11.5px;color:var(--muted)} .vg-sb-d.today{color:var(--text);font-weight:600}
+.vg-bstat-lg{display:flex;gap:14px;align-items:center;margin-top:10px;font-size:12px}
+.vg-bstat-lg span{display:inline-flex;align-items:center;gap:6px}
+.vg-bstat-lg .muted{margin-left:auto}
 
 /* hasil saringan pencarian */
 .vg-hide{display:none!important}

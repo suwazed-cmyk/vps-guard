@@ -4,7 +4,7 @@ import os
 import subprocess
 import time
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 START_TS = time.time()
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

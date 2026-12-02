@@ -195,10 +195,9 @@
     try {
       const r = await api('api/action', a);
       const bg = !!r.background;
+      if (bg) { load(); return true; } // proses panjang: cukup bilah progres; pop-up muncul saat selesai
       setTimeout(load, 1200);
-      await resultDlg(bg ? 'run' : 'ok', bg ? T('Running', 'Sedang berjalan') : T('Done', 'Berhasil'),
-        '<p>' + esc(tx(r.message_i18n) || r.message || T('Done.', 'Selesai.')) + '</p>' +
-        (bg ? '<p class="muted">' + T('Progress is shown at the top of the page. You will get a pop-up with the final result.', 'Progres tampil di bagian atas halaman. Hasil akhirnya akan diberitahukan lewat pop-up.') + '</p>' : ''));
+      await resultDlg('ok', T('Done', 'Berhasil'), '<p>' + esc(tx(r.message_i18n) || r.message || T('Done.', 'Selesai.')) + '</p>');
       return true;
     } catch (e) {
       await resultDlg('err', T('Failed', 'Gagal'), '<p>' + esc(e.message) + '</p><p class="muted">' +
@@ -337,16 +336,18 @@
     $('#meIp').innerHTML = T('Your IP: ', 'IP Anda: ') + '<span class="mono">' + esc(d.me_ip || '?') + '</span>' + T(' (protected)', ' (dilindungi)');
     const hs = d.history || [];
     $('#history').innerHTML = hs.length ? hs.map(h => '<tr><td class="num">' + fmtTime(h.ts) + '</td><td><b>' + esc(tx(h.action)) + '</b></td><td class="muted vg-hist-d">' + esc(tx(h.detail)) + '</td><td>' + esc(h.user) + '</td><td class="mono">' + esc(h.ip || '') + '</td><td><span class="tag ' + (h.ok ? 'ok' : 'crit') + '">' + (h.ok ? T('succeeded', 'berhasil') : T('failed', 'gagal')) + '</span></td></tr>').join('') : '<tr><td colspan="6" class="empty">' + T('No actions yet', 'Belum ada tindakan') + '</td></tr>';
+    $('#blkStats').innerHTML = $('#blkStats2').innerHTML = blockStats(d);
     renderSummary(d, { crit, warn, nSug, svcOn, pub, odd });
 
     // Proses latar belakang
+    // Hanya bilah progres selama berjalan; log tidak ditampilkan (hasil akhir lewat pop-up)
     const j = d.job || {};
-    $('#jobPanel').hidden = !j.title || (!j.running && Date.now() / 1000 - j.started > 1800);
-    if (j.title) {
-      $('#jobTitle').textContent = tx(j.title);
-      $('#jobState').className = 'tag ' + (j.running ? 'warn' : j.ok ? 'ok' : 'crit');
-      $('#jobState').textContent = j.running ? T('running…', 'berjalan…') : j.ok ? T('finished', 'selesai') : T('failed', 'gagal');
-      const lgEl = $('#jobLog'); lgEl.textContent = jobLog(j.log).split('\n').slice(-14).join('\n'); lgEl.scrollTop = lgEl.scrollHeight;
+    $('#jobPanel').hidden = !j.running;
+    if (j.running) {
+      $('#jobTitle').textContent = tx(j.title) + '…';
+      const sec = Math.max(0, Math.round(Date.now() / 1000 - (j.started || Date.now() / 1000)));
+      $('#jobState').textContent = (sec < 60 ? T(sec + ' s', sec + ' dtk') : T(Math.floor(sec / 60) + ' min', Math.floor(sec / 60) + ' mnt')) +
+        ' · ' + T('runs in the background, you can keep working', 'berjalan di latar belakang, Anda bisa lanjut bekerja');
     }
 
     // Layanan
@@ -417,6 +418,39 @@
         [T('Trusted IPs', 'IP tepercaya'), (st.trusted || []).length], [T('Extra required ports', 'Port wajib tambahan'), (st.keep_open || []).length],
         [T('Port observation', 'Pengamatan port'), T((st.min_obs_hours || 24) + ' hours', (st.min_obs_hours || 24) + ' jam')]]);
   }
+  // ---------- Statistik pemblokiran (manual + fail2ban), dipakai di Dasbor dan halaman IP diblokir ----------
+  function blockStats(d) {
+    const f2b = d.fail2ban || {}, fd = f2b.days || {}, md = d.block_days || {};
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const t = new Date(Date.now() - i * 86400000);
+      const k = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+      days.push({ t, m: md[k] || 0, f: fd[k] || 0 });
+    }
+    const man = (d.blocked || []).length, fb = (f2b.ips || []).length;
+    const sumM = days.reduce((a, x) => a + x.m, 0), sumF = days.reduce((a, x) => a + x.f, 0);
+    const mx = Math.max(1, ...days.map(x => x.m + x.f));
+    const na = '<span class="muted">' + T('not active', 'tidak aktif') + '</span>';
+    const cell = (l, v, s, dot) => '<div class="vg-bstat-c"><div class="l">' + (dot ? '<i class="vg-lg ' + dot + '"></i>' : '') + l + '</div><div class="v">' + v + '</div><div class="muted sm">' + s + '</div></div>';
+    const wd = new Intl.DateTimeFormat(LOC(), { weekday: 'short' });
+    const bars = days.map((x, i) => {
+      const n = x.m + x.f, tip = wd.format(x.t) + ' ' + x.t.getDate() + ': ' + x.f + ' fail2ban · ' + x.m + ' manual';
+      return '<div class="vg-sb" title="' + esc(tip) + '"><span class="vg-sb-n">' + (n ? fmtNum(n) : '') + '</span>' +
+        '<div class="vg-sb-col">' + (x.m ? '<i class="m" style="height:' + Math.max(4, x.m / mx * 100) + '%"></i>' : '') + (x.f ? '<i class="f" style="height:' + Math.max(4, x.f / mx * 100) + '%"></i>' : '') + '</div>' +
+        '<span class="vg-sb-d' + (i === 6 ? ' today' : '') + '">' + (i === 6 ? T('Today', 'Hari ini') : wd.format(x.t)) + '</span></div>';
+    }).join('');
+    return '<div class="panel-head"><div><h2>' + T('Blocking statistics', 'Statistik pemblokiran') + '</h2><p>' + T('Manual blocks and blocks by fail2ban', 'Blokir manual dan blokir oleh fail2ban') + '</p></div><span class="muted sm">' + T('last 7 days', '7 hari terakhir') + '</span></div>' +
+      '<div class="vg-bstat">' +
+        '<div class="vg-bstat-g">' +
+          cell(T('Blocked now', 'Diblokir sekarang'), fmtNum(man + fb), T('all IPs currently blocked', 'semua IP yang sedang diblokir')) +
+          cell('Manual', fmtNum(man), T(sumM + ' new in 7 days', sumM + ' baru dalam 7 hari'), 'm') +
+          cell('fail2ban', f2b.active ? fmtNum(fb) : na, f2b.active ? T(fmtNum(sumF) + ' bans in 7 days', fmtNum(sumF) + ' blokir dalam 7 hari') : T('automatic blocking is off', 'blokir otomatis mati'), 'f') +
+          cell(T('fail2ban total', 'Total fail2ban'), isNum(f2b.total) ? fmtNum(f2b.total) : '—', T('since fail2ban last started', 'sejak fail2ban terakhir dijalankan')) +
+        '</div>' +
+        '<div class="vg-bstat-ch"><div class="vg-sbars">' + bars + '</div>' +
+          '<div class="vg-bstat-lg"><span><i class="vg-lg f"></i>fail2ban</span><span><i class="vg-lg m"></i>Manual</span><span class="muted">' + T('new blocks per day', 'blokir baru per hari') + '</span></div></div>' +
+      '</div>';
+  }
   const kv = (k, v) => '<div class="vg-kv-r"><span class="muted">' + k + '</span><span>' + v + '</span></div>';
   const meter = p => '<span class="vg-meter sm ' + (p >= 90 ? 'bad' : p >= 75 ? 'warn' : '') + '"><i style="width:' + Math.min(100, p) + '%"></i></span>';
 
@@ -436,11 +470,19 @@
       if (wasRunning && !running) {
         api('api/refresh', { updates: true }).catch(() => {});
         schedule(5000);
-        const tail = jobLog(d.job.log).trim().split('\n').slice(-4).join('\n');
         const jt = tx(d.job.title);
-        resultDlg(d.job.ok ? 'ok' : 'err', d.job.ok ? T(jt + ' finished', jt + ' selesai') : T(jt + ' failed', jt + ' gagal'),
-          '<p>' + (d.job.ok ? T('The process finished without errors.', 'Proses selesai tanpa error.') : T('The process stopped with an error. The full log is at the top of the page.', 'Proses berhenti dengan error. Log lengkapnya ada di bagian atas halaman.')) + '</p>' +
-          (tail ? '<pre class="logs" style="text-align:left;max-height:120px">' + esc(tail) + '</pre>' : ''));
+        const DONE = {
+          fail2ban: T('fail2ban is installed and protecting SSH.', 'fail2ban terpasang dan melindungi SSH.'),
+          updates: T('Security updates are installed.', 'Pembaruan keamanan sudah terpasang.'),
+        };
+        if (d.job.ok) {
+          resultDlg('ok', T('Finished', 'Selesai'), '<p>' + esc(DONE[d.job.kind] || T(jt + ' finished.', jt + ' selesai.')) + '</p>');
+        } else {
+          // gagal: log hanya ditampilkan bila diminta (Lihat detail)
+          const tail = jobLog(d.job.log).trim().split('\n').slice(-10).join('\n');
+          resultDlg('err', T('Failed', 'Gagal'), '<p>' + esc(T(jt + ' did not finish.', jt + ' tidak selesai.')) + '</p>' +
+            (tail ? '<details class="vg-detail"><summary>' + T('Show details', 'Lihat detail') + '</summary><pre class="logs">' + esc(tail) + '</pre></details>' : ''));
+        }
         return;
       }
       schedule(running ? 4000 : 60000);

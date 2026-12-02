@@ -1,5 +1,12 @@
 # Catatan perubahan
 
+## 0.5.2
+
+- Proses latar belakang (pasang fail2ban, pembaruan keamanan) kini hanya menampilkan bilah progres selama berjalan, tanpa log di halaman.
+- Saat selesai muncul pop-up singkat "Selesai"; bila gagal, pop-up "Gagal" dengan tombol "Lihat detail" untuk melihat potongan log.
+- Statistik pemblokiran baru (Dasbor dan halaman IP diblokir): jumlah IP yang sedang diblokir (manual dan fail2ban), total blokir fail2ban, dan grafik blokir baru per hari selama 7 hari (dari log fail2ban dan riwayat tindakan).
+- Dasbor: "Perlu diperhatikan" dipindah ke paling bawah.
+
 ## 0.5.1
 
 - Perbaikan: di Chrome terbaru, jendela sempit bisa membuat halaman terus mengecil; skala kini dihitung tanpa zoom dan dipantau dengan benar saat scrollbar muncul.

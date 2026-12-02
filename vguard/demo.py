@@ -31,6 +31,12 @@ def _ssh_lines(now):
     return lines
 
 
+def _days(now, counts):
+    """{tanggal: jumlah} untuk len(counts) hari terakhir (paling lama dulu)."""
+    n = len(counts)
+    return {time.strftime("%Y-%m-%d", time.localtime(now - (n - 1 - i) * 86400)): c for i, c in enumerate(counts) if c}
+
+
 def snapshot():
     now = time.time()
     ssh = parse_ssh(_ssh_lines(now), now)
@@ -43,7 +49,8 @@ def snapshot():
         "ssh": ssh,
         "sshd": {"ok": True, "ports": [22], "permitrootlogin": "yes", "passwordauthentication": "yes",
                  "pubkeyauthentication": "yes", "root_keys": 1},
-        "fail2ban": {"active": True, "installed": True, "banned": 2, "ips": ["198.51.100.9", "2001:db8:85a3::8a2e:370:7334"]},
+        "fail2ban": {"active": True, "installed": True, "banned": 2, "ips": ["198.51.100.9", "2001:db8:85a3::8a2e:370:7334"],
+                     "total": 214, "days": _days(now, [31, 44, 27, 38, 22, 35, 17])},
         "firewall": {"ok": True, "policy": "ACCEPT", "rules": 4},
         "ports": [
             P("tcp", 22, "0.0.0.0", "sshd", "all", "internet", "ok", "SSH"),
@@ -100,4 +107,5 @@ def extra():
     now = int(time.time())
     return {"blocked": [{"ip": "203.0.113.120", "at": now - 7200}], "closed": [], "job": {},
             "history": [{"ts": now - 7200, "user": "admin", "ip": "192.0.2.10", "action": ACTION_NAMES["block_ip"],
-                         "detail": "203.0.113.120", "ok": True}]}
+                         "detail": "203.0.113.120", "ok": True}],
+            "block_days": _days(now, [0, 1, 0, 0, 2, 0, 1])}

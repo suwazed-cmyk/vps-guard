@@ -8,9 +8,9 @@
 <meta name="theme-color" content="#0f172a">
 <title>VPS Guard</title>
 <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="static/gk-ui.css?v=051">
-<link rel="stylesheet" href="static/vg.css?v=051">
-<script src="static/theme.js?v=051"></script>
+<link rel="stylesheet" href="static/gk-ui.css?v=052">
+<link rel="stylesheet" href="static/vg.css?v=052">
+<script src="static/theme.js?v=052"></script>
 </head>
 <body>
 <!-- Teks bawaan berbahasa Inggris; data-id = teks Indonesia, data-id-<atribut> = atribut Indonesia (app.js menukarnya) -->
@@ -91,9 +91,11 @@
 
     <div class="gk-content gk-global">
       <div class="banner warn" id="demoBanner" hidden data-id="Mode demo: data contoh, bukan VPS sungguhan.">Demo mode: sample data, not a real VPS.</div>
-      <section class="panel vg-job" id="jobPanel" hidden>
-        <div class="panel-head"><div><h2 id="jobTitle">Process</h2><p data-id="Berjalan di latar belakang; aman pindah halaman atau menutup halaman ini.">Running in the background; it is safe to switch pages or close this page.</p></div><span class="tag" id="jobState"></span></div>
-        <pre class="logs" id="jobLog"></pre>
+      <section class="vg-progress" id="jobPanel" role="status" aria-live="polite" hidden>
+        <span class="vg-spin" aria-hidden="true"></span>
+        <b id="jobTitle">Process</b>
+        <span class="muted sm" id="jobState"></span>
+        <div class="vg-pbar" aria-hidden="true"><i></i></div>
       </section>
     </div>
 
@@ -101,12 +103,14 @@
     <main class="gk-content gk-page" data-page="dasbor">
       <div class="gk-sec" data-id="Ringkasan">Overview</div>
       <div class="kpis" id="kpis"></div>
+      <div class="gk-sec" data-id="Dari setiap halaman">From every page</div>
+      <div class="vg-sum-grid" id="summary"></div>
+      <div class="gk-sec" data-id="Pemblokiran">Blocking</div>
+      <section class="panel vg-bstat-p" id="blkStats"></section>
       <section class="panel" id="chkPanel">
         <div class="panel-head"><div><h2 data-id="Perlu diperhatikan">Needs attention</h2><p data-id="Diurutkan dari yang paling mendesak">Sorted from most urgent</p></div><span class="muted sm" id="chkSum"></span></div>
         <div class="vg-checks" id="checks"></div>
       </section>
-      <div class="gk-sec" data-id="Dari setiap halaman">From every page</div>
-      <div class="vg-sum-grid" id="summary"></div>
       <footer class="foot" id="foot"></footer>
     </main>
 
@@ -159,6 +163,7 @@
           <button class="btn primary" type="submit" data-id="Blokir">Block</button>
         </form>
       </section>
+      <section class="panel vg-bstat-p" id="blkStats2"></section>
       <section class="panel">
         <div class="panel-head"><div><h2 data-id="Daftar IP diblokir">Blocked IP list</h2><p id="meIp"></p></div><span class="muted sm" id="blkSum"></span></div>
         <div id="blocked"></div>
@@ -221,6 +226,6 @@
     <div class="dlg-actions"><button value="no" class="btn ghost" data-id="Batal">Cancel</button><button value="yes" class="btn danger" id="cfYes">Yes</button></div>
   </form>
 </dialog>
-<script src="static/app.js?v=051"></script>
+<script src="static/app.js?v=052"></script>
 </body>
 </html>

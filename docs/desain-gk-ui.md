@@ -20,7 +20,7 @@ Implementasi rujukan: `static/` di repo VPS Guard (`gk-ui.css`, `theme.js`, `ind
 6. **Baris judul di bawah header**: ikon rumah › **nama menu** (20 px tebal). Kanan: tombol aksi utama **hanya bila relevan** untuk halaman itu. Status "Diperbarui" **hanya di Dasbor**.
 7. **Tidak ada judul/penjelasan halaman lagi** di bawah baris judul. Kartu boleh punya judul + subjudul.
 8. **Pengaturan adalah halaman**, bukan pop-up. Tombol Simpan di bilah bawah yang menempel (sticky).
-9. **Pop-up hanya untuk konfirmasi dan hasil.** Setiap tombol yang mengubah sesuatu: pop-up konfirmasi → pop-up hasil (berhasil / gagal / sedang berjalan). Proses panjang: pop-up "sedang berjalan", lalu pop-up hasil akhir saat selesai. Toast hanya untuk info ringan.
+9. **Pop-up hanya untuk konfirmasi dan hasil.** Setiap tombol yang mengubah sesuatu: pop-up konfirmasi → pop-up hasil (berhasil / gagal / sedang berjalan). Proses panjang: hanya bilah progres di atas halaman (tanpa log), lalu pop-up hasil akhir saat selesai; log hanya lewat "Lihat detail" bila gagal. Toast hanya untuk info ringan.
 10. **Lebar konten sama** di semua halaman.
 11. **Komponen gaya ACS-Pro**: label bagian kapital kecil (`.gk-sec`), kartu KPI dengan titik warna + label kapital + angka monospace (`.kpis/.kpi`), kartu (`.panel`, `.panel-head` judul + `p` subjudul), tabel (`.itable`), lencana (`.tag ok|warn|crit|info`), tombol (`.btn primary|ghost|danger|sm`), sakelar (`.gk-switch`).
 12. **Header tetap bersih** (latar terang); warna merek dibawa sidebar.

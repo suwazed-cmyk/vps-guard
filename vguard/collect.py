@@ -98,8 +98,35 @@ def fail2ban():
         m = re.search(r"Banned IP list:\s*(.*)", o2)
         if m:
             ips = [x for x in m.group(1).split() if re.fullmatch(r"[0-9a-fA-F:.]+", x)][:500]
-    return {"active": active, "installed": installed or active, "banned": banned, "ips": ips,
-            "jail": os.path.exists("/etc/fail2ban/jail.d/vps-guard.local")}
+        m = re.search(r"Total banned:\s*(\d+)", o2)
+        total = int(m.group(1)) if m else None
+    else:
+        total = None
+    return {"active": active, "installed": installed or active, "banned": banned, "ips": ips, "total": total,
+            "days": f2b_ban_days(), "jail": os.path.exists("/etc/fail2ban/jail.d/vps-guard.local")}
+
+
+F2B_LOGS = ("/var/log/fail2ban.log.1", "/var/log/fail2ban.log")
+_BAN_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}:\d{2}.*\] Ban \S+", re.M)
+
+
+def f2b_ban_days(days=7, paths=F2B_LOGS):
+    """Jumlah IP baru yang diblokir fail2ban per tanggal (YYYY-MM-DD), dari log fail2ban, `days` hari terakhir."""
+    since = time.strftime("%Y-%m-%d", time.localtime(time.time() - (days - 1) * 86400))
+    out = {}
+    for p in paths:
+        try:
+            with open(p, "rb") as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - 8 * 1024 * 1024))  # cukup ekor log (maks 8 MB per berkas)
+                txt = f.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        for m in _BAN_RE.finditer(txt):
+            d = m.group(1)
+            if d >= since:
+                out[d] = out.get(d, 0) + 1
+    return out
 
 
 # ---------------------------------------------------------------- Port & firewall
