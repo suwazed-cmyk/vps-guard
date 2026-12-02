@@ -1,0 +1,7 @@
+{
+  "id": "vpsguard",
+  "name": "VPS Guard",
+  "panelLogin": true,
+  "install": "install.sh --addon",
+  "public": ["/healthz"]
+}

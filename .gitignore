@@ -1,0 +1,11 @@
+# Byte-compiled Python
+__pycache__/
+*.py[cod]
+
+# Data di VPS (dibuat saat dipasang) — jangan pernah di-commit
+data/
+*.log
+
+# Editor / OS
+.DS_Store
+*.swp

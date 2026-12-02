@@ -1,0 +1,59 @@
+/* VPS Guard — tambahan kecil di atas app.css (gaya NOC Monitor) */
+/* NOC mengunci layout desktop 1280 px; VPS Guard ringan, jadi dibuat responsif untuk HP */
+html,body{min-width:0}
+.grid-2.even>.panel{max-height:none}
+.vg-host{font-size:13px;font-family:var(--mono);margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vg-ok{color:var(--ok)} .vg-warn{color:var(--warn)} .vg-bad{color:var(--bad)}
+
+/* daftar pemeriksaan */
+.vg-checks{display:flex;flex-direction:column}
+.vg-chk{display:flex;gap:12px;align-items:flex-start;padding:11px 2px;border-top:1px solid var(--border)}
+.vg-chk:first-child{border-top:0}
+.vg-chk .tag{min-width:64px;justify-content:center;margin-top:1px}
+.vg-chk-b{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13.5px}
+.vg-chk-b .muted{font-size:13px;overflow-wrap:anywhere}
+.vg-hint{font-size:12.5px;color:var(--text-2)}
+.vg-hint::before{content:"→ ";color:var(--muted)}
+
+/* grafik batang per jam */
+.vg-bars{display:flex;align-items:flex-end;gap:3px;height:120px;padding:6px 0 0}
+.vg-bar{flex:1;height:100%;display:flex;align-items:flex-end;border-radius:4px;background:var(--surface-2)}
+.vg-bar i{display:block;width:100%;border-radius:4px;background:var(--bad);opacity:.8}
+.vg-bar:hover i{opacity:1}
+.vg-axis{display:flex;justify-content:space-between;margin:6px 0 4px}
+.vg-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:12px}
+.vg-sub{font-size:12px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:0 0 6px}
+.vg-row{display:grid;grid-template-columns:minmax(0,1fr) 70px auto;gap:10px;align-items:center;padding:4px 0;font-size:13px}
+.vg-row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vg-meter{display:inline-block;height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden;vertical-align:middle}
+.vg-row .vg-meter{width:100%}
+.vg-meter i{display:block;height:100%;background:var(--bad);opacity:.75;border-radius:99px}
+.vg-meter.sm{width:70px;margin-right:8px}
+.vg-meter.sm i{background:var(--primary)}
+.vg-meter.sm.warn i{background:var(--warn)} .vg-meter.sm.bad i{background:var(--bad)}
+
+/* pasangan label-nilai */
+.vg-kv{display:flex;flex-direction:column;margin-top:8px}
+.vg-kv-r{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--border);font-size:13.5px}
+.vg-kv-r:first-child{border-top:0}
+.vg-kv-r>span:last-child{text-align:right;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px}
+
+/* baris tabel bermasalah */
+.itable tr.vg-row-crit td{background:color-mix(in srgb,var(--bad) 7%,transparent)}
+.itable tr.vg-row-warn td{background:color-mix(in srgb,var(--warn) 8%,transparent)}
+.itable td .pulse{display:inline-block;vertical-align:middle;margin-right:6px}
+
+@media (max-width:900px){
+  .kpis.hero{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid-2.even{grid-template-columns:minmax(0,1fr)}
+  .vg-two{grid-template-columns:1fr}
+  .live{display:none}
+  .wrap{padding:14px 16px 40px}
+}
+@media (max-width:520px){
+  .kpis.hero .kpi{padding:12px 12px 10px;min-height:0}
+  .kpis.hero .kpi .v{font-size:22px}
+  .kpis.hero .kpi .l,.kpis.hero .kpi .s{white-space:normal}
+  .vg-host{display:none}
+  .vg-chk .tag{min-width:56px}
+}

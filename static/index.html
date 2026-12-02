@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="google" content="notranslate">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#2563EB">
+<title>VPS Guard</title>
+<link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="static/app.css?v=011">
+<link rel="stylesheet" href="static/vg.css?v=011">
+<script src="static/theme.js"></script>
+</head>
+<body>
+<header class="topbar" id="topbar">
+  <div class="tb-inner">
+    <a class="brand" href="#" title="VPS Guard">
+      <img src="static/favicon.svg" alt="" width="28" height="28"><span>VPS Guard</span>
+    </a>
+    <div class="vg-host muted" id="host"></div>
+    <div class="live" id="liveBadge" title="Data dikumpulkan tiap 1 menit">
+      <span class="pulse" id="liveDot"></span><span class="num" id="liveTxt">Memuatâ€¦</span>
+    </div>
+    <div class="tb-actions">
+      <button class="icon-btn" id="btnRefresh" title="Muat ulang data" aria-label="Muat ulang data">
+        <svg viewBox="0 0 24 24"><path d="M17.7 6.3A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.8-4.3L13 11h7V4l-2.3 2.3Z"/></svg>
+      </button>
+      <button class="icon-btn" id="btnTheme" title="Ganti tema terang/gelap" aria-label="Ganti tema">
+        <svg class="i-sun" viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0-5 1.5 3h-3L12 2Zm0 20-1.5-3h3L12 22ZM2 12l3-1.5v3L2 12Zm20 0-3 1.5v-3L22 12ZM4.9 4.9l3.2 1.1-2.1 2.1-1.1-3.2Zm14.2 14.2-3.2-1.1 2.1-2.1 1.1 3.2Zm0-14.2-1.1 3.2-2.1-2.1 3.2-1.1ZM4.9 19.1l1.1-3.2 2.1 2.1-3.2 1.1Z"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24"><path d="M21 14.5A9 9 0 0 1 9.5 3a9 9 0 1 0 11.5 11.5Z"/></svg>
+      </button>
+      <a class="icon-btn" id="btnLogout" href="logout" title="Keluar" aria-label="Keluar" hidden>
+        <svg viewBox="0 0 24 24"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5v-2H5V5h5V3Zm6.6 4.6L15.2 9l2 2H9v2h8.2l-2 2 1.4 1.4L21 12l-4.4-4.4Z"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="rhead"><div class="rhead-main"><h1>Keamanan VPS</h1><div class="rmeta" id="meta"></div></div></div>
+  <div class="banner warn" id="demoBanner" hidden>Mode demo: data contoh, bukan VPS sungguhan.</div>
+
+  <div class="kpis hero" id="kpis"></div>
+
+  <section class="panel" id="chkPanel">
+    <div class="panel-head"><h2>Perlu diperhatikan</h2><span class="muted sm" id="chkSum"></span></div>
+    <div class="vg-checks" id="checks"></div>
+  </section>
+
+  <div class="grid-2 even">
+    <section class="panel">
+      <div class="panel-head"><h2>Serangan SSH Â· 24 jam</h2><span class="muted sm" id="sshSum"></span></div>
+      <div class="vg-bars" id="sshBars"></div>
+      <div class="vg-axis muted sm"><span>24 jam lalu</span><span>12 jam lalu</span><span>sekarang</span></div>
+      <div class="vg-two">
+        <div><h3 class="vg-sub">IP terbanyak</h3><div id="topIps"></div></div>
+        <div><h3 class="vg-sub">Username dicoba</h3><div id="topUsers"></div></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Login SSH berhasil Â· 24 jam</h2><span class="muted sm" id="loginSum"></span></div>
+      <div class="itable-wrap"><table class="itable"><thead><tr><th>Waktu</th><th>User</th><th>IP</th><th>Cara</th></tr></thead>
+        <tbody id="logins"></tbody></table></div>
+      <div class="vg-kv" id="sshConf"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Port yang mendengarkan</h2><span class="muted sm">Firewall provider VPS tidak terlihat dari dalam VPS</span></div>
+    <div class="itable-wrap"><table class="itable"><thead><tr><th>Port</th><th>Proses</th><th>Alamat</th><th>Akses</th><th>Keterangan</th></tr></thead>
+      <tbody id="ports"></tbody></table></div>
+  </section>
+
+  <div class="grid-2 even">
+    <section class="panel">
+      <div class="panel-head"><h2>Layanan</h2><span class="muted sm" id="svcSum"></span></div>
+      <div class="itable-wrap"><table class="itable"><thead><tr><th>Layanan</th><th>Unit</th><th>Status</th></tr></thead>
+        <tbody id="services"></tbody></table></div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Sistem</h2></div>
+      <div class="vg-kv" id="system"></div>
+    </section>
+  </div>
+
+  <footer class="foot" id="foot"></footer>
+</main>
+
+<div class="toasts" id="toasts" aria-live="polite" popover="manual"></div>
+<script src="static/app.js?v=011"></script>
+</body>
+</html>

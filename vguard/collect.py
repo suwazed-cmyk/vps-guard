@@ -1,0 +1,483 @@
+"""Pengumpul data keamanan VPS. Semuanya hanya MEMBACA: log SSH, port, firewall, layanan, sistem.
+
+Tidak ada fungsi di sini yang mengubah sistem.
+"""
+import ipaddress
+import json
+import os
+import re
+import threading
+import time
+
+from .util import DATA_DIR, log, read, run
+
+DAY = 86400
+
+# ---------------------------------------------------------------- SSH
+RE_FAIL = re.compile(r"Failed (\S+) for (?:invalid user )?(\S*) from (\S+) port")
+RE_OK = re.compile(r"Accepted (\S+) for (\S+) from (\S+) port")
+
+
+def parse_ssh(lines, now):
+    """Baris journalctl -o short-unix dari sshd → ringkasan 24 jam."""
+    hours = [0] * 24
+    ips, users = {}, {}
+    fails = 0
+    logins = []
+    for ln in lines:
+        p = ln.split(" ", 1)
+        if len(p) < 2:
+            continue
+        try:
+            ts = float(p[0])
+        except ValueError:
+            continue
+        if ts < now - DAY:
+            continue
+        m = RE_FAIL.search(p[1])
+        if m:
+            fails += 1
+            h = min(23, int((now - ts) // 3600))
+            hours[23 - h] += 1
+            ip, user = m.group(3), m.group(2) or "(kosong)"
+            ips[ip] = ips.get(ip, 0) + 1
+            users[user] = users.get(user, 0) + 1
+            continue
+        m = RE_OK.search(p[1])
+        if m:
+            logins.append({"ts": int(ts), "method": m.group(1), "user": m.group(2), "ip": m.group(3)})
+    top_ips = sorted(ips.items(), key=lambda x: -x[1])[:10]
+    top_users = sorted(users.items(), key=lambda x: -x[1])[:10]
+    return {"fails": fails, "unique_ips": len(ips), "hours": hours,
+            "top_ips": [{"ip": a, "n": b} for a, b in top_ips],
+            "top_users": [{"user": a, "n": b} for a, b in top_users],
+            "logins": logins[-50:]}
+
+
+def ssh_journal():
+    # sshd (Ubuntu ≤ 24.04) dan sshd-session (OpenSSH 9.8+): dua _COMM untuk field yang sama = OR
+    code, out = run(["journalctl", "_COMM=sshd", "_COMM=sshd-session", "--since", "-24h", "-o", "short-unix",
+                     "--no-pager", "-q"], timeout=60)
+    return out.splitlines() if code == 0 else []
+
+
+def sshd_config():
+    code, out = run(["sshd", "-T"])
+    if code != 0:
+        code, out = run(["/usr/sbin/sshd", "-T"])
+    c = {"ports": []}
+    for ln in out.splitlines():
+        k, _, v = ln.partition(" ")
+        if k == "port":
+            c["ports"].append(int(v))
+        elif k in ("permitrootlogin", "passwordauthentication", "pubkeyauthentication", "kbdinteractiveauthentication",
+                   "maxauthtries"):
+            c[k] = v
+    c["ok"] = code == 0
+    keys = 0
+    for ln in read("/root/.ssh/authorized_keys").splitlines():
+        if ln.strip() and not ln.lstrip().startswith("#"):
+            keys += 1
+    c["root_keys"] = keys
+    return c
+
+
+def fail2ban():
+    code, out = run(["systemctl", "is-active", "fail2ban"])
+    active = out.strip() == "active"
+    banned = None
+    if active:
+        c2, o2 = run(["fail2ban-client", "status", "sshd"])
+        m = re.search(r"Currently banned:\s*(\d+)", o2)
+        banned = int(m.group(1)) if m else None
+    return {"active": active, "banned": banned}
+
+
+# ---------------------------------------------------------------- Port & firewall
+# Port yang memang wajar terbuka ke internet di VPS Gerbangku (selain port SSH dari sshd -T)
+EXPECTED = {
+    ("tcp", 80): "HTTP panel", ("tcp", 443): "HTTPS panel", ("tcp", 8088): "Panel",
+    ("udp", 51820): "WireGuard", ("udp", 1701): "L2TP", ("udp", 500): "IPsec", ("udp", 4500): "IPsec NAT-T",
+    ("udp", 9993): "ZeroTier", ("udp", 41641): "Tailscale",
+}
+# Port yang berbahaya bila terbuka ke internet
+SENSITIVE = {27017: "MongoDB", 7557: "GenieACS NBI (tanpa login)", 3306: "MySQL", 5432: "PostgreSQL", 6379: "Redis",
+             11211: "Memcached", 2375: "Docker API", 9200: "Elasticsearch"}
+RE_PROC = re.compile(r'users:\(\("([^"]+)"')
+
+
+def _addr(local):
+    """'0.0.0.0:22' / '[::]:22' / '*:2128' / '10.0.0.1%wg0:53' → (alamat, iface, port)."""
+    host, _, port = local.rpartition(":")
+    iface = ""
+    if "%" in host:
+        host, iface = host.split("%", 1)
+    return host.strip("[]"), iface, int(port) if port.isdigit() else 0
+
+
+def _scope(host, iface):
+    if host in ("*", "0.0.0.0", "::", ""):
+        return "all"
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return "all"
+    if ip.is_loopback:
+        return "local"
+    if iface or ip.is_private or ip in ipaddress.ip_network("100.64.0.0/10") or ip.is_link_local:
+        return "internal"
+    return "all"
+
+
+def _ephemeral():
+    try:
+        a, b = read("/proc/sys/net/ipv4/ip_local_port_range").split()[:2]
+        return int(a), int(b)
+    except ValueError:
+        return 32768, 60999
+
+
+def listeners():
+    code, out = run(["ss", "-H", "-ltnup"])
+    lo, hi = _ephemeral()
+    seen = {}
+    for ln in out.splitlines():
+        c = ln.split()
+        if len(c) < 5:
+            continue
+        proto = "udp" if c[0].startswith("udp") else "tcp"
+        host, iface, port = _addr(c[4])
+        if not port:
+            continue
+        # Soket UDP klien (mis. SNMP NOC) terikat ke port acak di rentang ephemeral: bukan layanan
+        if proto == "udp" and lo <= port <= hi and (proto, port) not in EXPECTED:
+            continue
+        m = RE_PROC.search(ln)
+        proc = m.group(1) if m else ("kernel" if proto == "udp" else "")
+        scope = _scope(host, iface)
+        k = (proto, port)
+        rank = {"all": 2, "internal": 1, "local": 0}
+        cur = seen.get(k)
+        if not cur or rank[scope] > rank[cur["scope"]]:
+            seen[k] = {"proto": proto, "port": port, "addr": host + ("%" + iface if iface else ""), "proc": proc,
+                       "scope": scope}
+    return sorted(seen.values(), key=lambda x: (x["port"], x["proto"]))
+
+
+def iptables_input():
+    code, out = run(["iptables", "-S", "INPUT"])
+    rules, policy = [], "ACCEPT"
+    for ln in out.splitlines():
+        if ln.startswith("-P INPUT"):
+            policy = ln.split()[-1]
+        elif ln.startswith("-A INPUT"):
+            rules.append(ln)
+    return {"ok": code == 0, "policy": policy, "rules": rules}
+
+
+def _opt(rule, name):
+    m = re.search(r"(?:^| )" + re.escape(name) + r" (\S+)", rule)
+    return m.group(1) if m else None
+
+
+def fw_verdict(fw, proto, port):
+    """Perkiraan: apakah paket dari internet ke proto/port diterima INPUT? 'open' / 'blocked' / 'unknown'.
+
+    Menelusuri aturan INPUT berurutan. Aturan yang dibatasi sumber (-s) atau interface (-i) tidak
+    menentukan untuk internet. Lompatan ke chain lain (ufw, tailscale) dilewati; bila ada lompatan
+    yang mungkin memblokir, hasilnya 'unknown'.
+    """
+    if not fw["ok"]:
+        return "unknown"
+    unsure = False
+    for r in fw["rules"]:
+        if " -i " in r or "--ctstate" in r or "--state" in r:
+            continue
+        src = _opt(r, "-s")
+        if src and src not in ("0.0.0.0/0",):
+            continue
+        p = _opt(r, "-p")
+        if p and p != proto:
+            continue
+        dp = _opt(r, "--dport")
+        dps = _opt(r, "--dports")
+        if dp:
+            if ":" in dp:
+                a, b = dp.split(":")
+                if not (int(a or 0) <= port <= int(b or 65535)):
+                    continue
+            elif dp != str(port):
+                continue
+        elif dps:
+            ok = False
+            for part in dps.split(","):
+                if ":" in part:
+                    a, b = part.split(":")
+                    ok = ok or int(a) <= port <= int(b)
+                else:
+                    ok = ok or part == str(port)
+            if not ok:
+                continue
+        elif p and p not in ("tcp", "udp"):
+            continue
+        tgt = _opt(r, "-j")
+        if tgt == "ACCEPT":
+            return "open"
+        if tgt in ("DROP", "REJECT"):
+            return "blocked"
+        if tgt and tgt.startswith("ufw"):
+            unsure = True
+    if unsure:
+        return "unknown"
+    return "open" if fw["policy"] == "ACCEPT" else "blocked"
+
+
+def ports(ssh_ports, fw):
+    out = []
+    for x in listeners():
+        if x["scope"] != "all":
+            x["exposure"] = x["scope"]
+            x["status"] = "ok"
+            x["note"] = "Hanya dari dalam VPS" if x["scope"] == "local" else "Jaringan internal/VPN"
+            out.append(x)
+            continue
+        v = fw_verdict(fw, x["proto"], x["port"])
+        x["exposure"] = {"open": "internet", "blocked": "filtered", "unknown": "unknown"}[v]
+        label = EXPECTED.get((x["proto"], x["port"]))
+        if x["proto"] == "tcp" and x["port"] in ssh_ports:
+            label = "SSH"
+        if v == "blocked":
+            x["status"], x["note"] = "ok", "Diblokir firewall VPS"
+        elif label:
+            x["status"], x["note"] = "ok", label
+        elif x["port"] in SENSITIVE:
+            x["status"], x["note"] = "crit", SENSITIVE[x["port"]] + " terbuka ke internet"
+        else:
+            x["status"], x["note"] = "warn", "Terbuka ke internet, periksa apakah memang perlu"
+        out.append(x)
+    return out
+
+
+# ---------------------------------------------------------------- Layanan
+UNITS = [("ssh", "SSH"), ("gerbangku", "Panel Gerbangku"), ("xl2tpd", "L2TP"), ("strongswan-starter", "IPsec"),
+         ("ipsec", "IPsec"), ("wg-quick@wg0", "WireGuard"), ("zerotier-one", "ZeroTier"),
+         ("mikrotik-monitor", "NOC Monitor"), ("genieacs-cwmp", "GenieACS CWMP"), ("genieacs-nbi", "GenieACS NBI"),
+         ("genieacs-fs", "GenieACS FS"), ("genieacs-ui", "GenieACS UI"), ("mongod", "MongoDB"),
+         ("fail2ban", "fail2ban"), ("unattended-upgrades", "Pembaruan otomatis"), ("tailscaled", "Tailscale"),
+         ("vps-guard", "VPS Guard")]
+CORE = {"ssh", "gerbangku"}
+
+
+def services():
+    names = [u for u, _ in UNITS]
+    code, out = run(["systemctl", "show", "-p", "Id,LoadState,ActiveState,SubState", "--"] + names)
+    blocks = [b for b in out.strip().split("\n\n") if b.strip()]
+    info = {}
+    for b in blocks:
+        d = dict(ln.split("=", 1) for ln in b.splitlines() if "=" in ln)
+        info[d.get("Id", "").replace(".service", "")] = d
+    res, seen_label = [], set()
+    for u, label in UNITS:
+        d = info.get(u) or {}
+        if d.get("LoadState") != "loaded":
+            continue
+        if label in seen_label and d.get("ActiveState") != "active":
+            continue  # IPsec: tampilkan satu saja
+        seen_label.add(label)
+        res.append({"unit": u, "label": label, "active": d.get("ActiveState", ""), "sub": d.get("SubState", "")})
+    return res
+
+
+# ---------------------------------------------------------------- Sistem
+def osinfo():
+    txt = read("/etc/os-release") or read("/usr/lib/os-release")
+    m = re.search(r'^PRETTY_NAME="?([^"\n]+)', txt, re.M)
+    return m.group(1) if m else "Linux"
+
+
+def system():
+    load = (read("/proc/loadavg").split() + ["0", "0", "0"])[:3]
+    mem = {}
+    for ln in read("/proc/meminfo").splitlines():
+        k, _, v = ln.partition(":")
+        mem[k] = int(v.split()[0]) * 1024 if v.split() else 0
+    st = os.statvfs("/") if hasattr(os, "statvfs") else None
+    disk_total = st.f_blocks * st.f_frsize if st else 0
+    disk_used = (st.f_blocks - st.f_bfree) * st.f_frsize if st else 0
+    up = float((read("/proc/uptime").split() or ["0"])[0])
+    code, kern = run(["uname", "-r"])
+    host = read("/etc/hostname").strip() or os.uname().nodename if hasattr(os, "uname") else ""
+    return {"host": host, "os": osinfo(), "kernel": kern.strip(), "cpus": os.cpu_count() or 1,
+            "load": [float(x) for x in load], "mem_total": mem.get("MemTotal", 0),
+            "mem_used": mem.get("MemTotal", 0) - mem.get("MemAvailable", 0),
+            "disk_total": disk_total, "disk_used": disk_used, "uptime": int(up),
+            "reboot": os.path.exists("/var/run/reboot-required")}
+
+
+def updates():
+    code, out = run(["apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade"], timeout=120)
+    if code != 0:
+        return {"ok": False, "total": None, "security": None}
+    inst = [ln for ln in out.splitlines() if ln.startswith("Inst ")]
+    sec = [ln for ln in inst if "-security" in ln]
+    return {"ok": True, "total": len(inst), "security": len(sec)}
+
+
+# ---------------------------------------------------------------- Penilaian
+def _n(x):
+    return "{:,}".format(x).replace(",", ".")
+
+
+def checks(s):
+    out = []
+
+    def add(level, title, detail, hint=""):
+        out.append({"level": level, "title": title, "detail": detail, "hint": hint})
+
+    c, f2b, ssh = s["sshd"], s["fail2ban"], s["ssh"]
+    pw = c.get("passwordauthentication") == "yes"
+    root = c.get("permitrootlogin") in ("yes",)
+    if not c.get("ok"):
+        add("warn", "Pengaturan SSH tidak terbaca", "sshd -T gagal dijalankan", "")
+    elif pw and root and not f2b["active"]:
+        add("crit", "Root bisa login dengan sandi tanpa pelindung",
+            "%s percobaan sandi gagal dalam 24 jam dari %s IP, dan fail2ban tidak aktif." % (_n(ssh["fails"]), _n(ssh["unique_ips"])),
+            "Pasang fail2ban, atau matikan login sandi setelah kunci SSH siap.")
+    elif pw and not f2b["active"]:
+        add("warn", "Login SSH dengan sandi aktif tanpa fail2ban", "IP yang menebak sandi tidak diblokir otomatis.",
+            "Pasang fail2ban.")
+    elif pw:
+        add("ok", "Login SSH dilindungi fail2ban",
+            "Login sandi masih aktif; %s IP sedang diblokir." % (f2b["banned"] if f2b["banned"] is not None else "?"), "")
+    else:
+        add("ok", "SSH hanya menerima kunci", "Login dengan sandi dimatikan.", "")
+    if c.get("ok") and c.get("root_keys", 0) == 0 and not pw:
+        add("warn", "Tidak ada kunci SSH root", "authorized_keys root kosong.", "")
+
+    for p in s["ports"]:
+        if p["status"] == "crit":
+            add("crit", "Port %s/%s terbuka ke internet" % (p["port"], p["proto"].upper()), p["note"] + " (" + (p["proc"] or "?") + ")",
+                "Batasi ke 127.0.0.1 atau blokir di firewall.")
+    odd = [p for p in s["ports"] if p["status"] == "warn"]
+    if odd:
+        add("warn", "%d port tak terduga terbuka ke internet" % len(odd),
+            ", ".join("%s/%s (%s)" % (p["port"], p["proto"].upper(), p["proc"] or "?") for p in odd),
+            "Bila port itu hanya dipakai lewat VPN, blokir dari internet.")
+    if s["firewall"]["ok"] and s["firewall"]["policy"] == "ACCEPT":
+        add("info", "Kebijakan firewall INPUT: ACCEPT",
+            "Port yang tidak diblokir aturan khusus bisa diakses dari internet. Firewall provider VPS tidak terlihat dari sini.", "")
+
+    bad = [x for x in s["services"] if x["active"] != "active" and x["unit"] != "vps-guard"]
+    for x in bad:
+        lvl = "crit" if x["unit"] in CORE or x["active"] == "failed" else "warn"
+        add(lvl, "Layanan %s %s" % (x["label"], "gagal" if x["active"] == "failed" else "tidak aktif"),
+            "%s: %s" % (x["unit"], x["active"] or "?"), "journalctl -u %s -n 50" % x["unit"])
+
+    u = s["updates"]
+    if u.get("security"):
+        add("warn", "%d pembaruan keamanan tertunda" % u["security"], "%d paket bisa diperbarui." % u["total"], "apt-get upgrade")
+    sy = s["system"]
+    if sy["reboot"]:
+        add("warn", "VPS perlu reboot", "Ada pembaruan kernel/pustaka yang baru aktif setelah reboot.", "")
+    if sy["disk_total"]:
+        pct = sy["disk_used"] * 100 / sy["disk_total"]
+        if pct >= 85:
+            add("crit" if pct >= 95 else "warn", "Disk terpakai %d%%" % pct, "Sisa ruang hampir habis.", "")
+    if sy["mem_total"] and sy["mem_used"] * 100 / sy["mem_total"] >= 90:
+        add("warn", "RAM terpakai %d%%" % (sy["mem_used"] * 100 / sy["mem_total"]), "", "")
+    new = [x for x in ssh["logins"] if x.get("new")]
+    if new:
+        add("warn", "Login SSH dari IP baru", ", ".join(sorted({x["ip"] for x in new})),
+            "Pastikan login itu memang Anda.")
+    if not out or all(x["level"] in ("ok", "info") for x in out):
+        add("ok", "Tidak ada masalah mendesak", "", "")
+    order = {"crit": 0, "warn": 1, "info": 2, "ok": 3}
+    out.sort(key=lambda x: order[x["level"]])
+    crit = sum(1 for x in out if x["level"] == "crit")
+    warn = sum(1 for x in out if x["level"] == "warn")
+    score = max(0, 100 - crit * 25 - warn * 8)
+    return out, score
+
+
+# ---------------------------------------------------------------- IP login yang dikenal
+class KnownIps:
+    """IP yang pernah login SSH dengan sukses. Login pertama kali dijalankan menjadi patokan."""
+
+    def __init__(self):
+        self.path = os.path.join(DATA_DIR, "known-ips.json")
+        try:
+            with open(self.path) as f:
+                self.d = json.load(f)
+        except Exception:
+            self.d = None  # belum ada patokan
+
+    def mark(self, logins):
+        now = int(time.time())
+        first = self.d is None
+        d = self.d or {}
+        for x in logins:
+            seen = d.get(x["ip"])
+            if seen is None:
+                d[x["ip"]] = x["ts"] if not first else 0  # 0 = patokan awal (bukan "baru")
+                seen = d[x["ip"]]
+            x["new"] = bool(seen) and x["ts"] >= seen and now - seen < DAY
+        if d != self.d:
+            self.d = d
+            try:
+                os.makedirs(DATA_DIR, exist_ok=True)
+                tmp = self.path + ".tmp"
+                with open(tmp, "w") as f:
+                    json.dump(d, f)
+                os.chmod(tmp, 0o600)
+                os.replace(tmp, self.path)
+            except OSError as e:
+                log.warning("gagal menyimpan known-ips.json: %s", e)
+
+
+# ---------------------------------------------------------------- Pengumpul berkala
+class Collector(threading.Thread):
+    EVERY = 60
+    UPD_EVERY = 6 * 3600
+
+    def __init__(self):
+        super().__init__(name="collector", daemon=True)
+        self.snap = None
+        self.lock = threading.Lock()
+        self.known = KnownIps()
+        self._upd = {"ok": False, "total": None, "security": None}
+        self._upd_at = 0
+        self._kick = threading.Event()
+
+    def kick(self):
+        self._kick.set()
+
+    def collect(self):
+        now = time.time()
+        if now - self._upd_at > self.UPD_EVERY:
+            self._upd = updates()
+            self._upd_at = now
+        c = sshd_config()
+        fw = iptables_input()
+        ssh = parse_ssh(ssh_journal(), now)
+        self.known.mark(ssh["logins"])
+        s = {"at": int(now), "ssh": ssh, "sshd": c, "fail2ban": fail2ban(), "firewall": fw,
+             "ports": ports(set(c["ports"] or [22]), fw), "services": services(), "system": system(),
+             "updates": dict(self._upd, at=int(self._upd_at))}
+        s["checks"], s["score"] = checks(s)
+        s["firewall"] = {"ok": fw["ok"], "policy": fw["policy"], "rules": len(fw["rules"])}
+        return s
+
+    def run(self):
+        while True:
+            try:
+                s = self.collect()
+                with self.lock:
+                    self.snap = s
+            except Exception:
+                log.exception("pengumpulan data gagal")
+            self._kick.wait(self.EVERY)
+            self._kick.clear()
+
+    def get(self):
+        with self.lock:
+            return self.snap

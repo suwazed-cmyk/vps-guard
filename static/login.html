@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="id" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="google" content="notranslate">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#2563EB">
+<title>Masuk — VPS Guard</title>
+<link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}
+:root{--bg:#F8FAFC;--card:#FFFFFF;--border:#E2E8F0;--text:#0F172A;--muted:#64748B;--primary:#2563EB;--primary-h:#175CD3}
+@media (prefers-color-scheme:dark){:root{--bg:#070B14;--card:#0E1626;--border:#22304A;--text:#E6EDF7;--muted:#8EA0BC;--primary:#3B82F6;--primary-h:#2563EB}}
+html,body{height:100%}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);
+display:flex;align-items:center;justify-content:center;padding:20px;-webkit-font-smoothing:antialiased}
+.card{width:100%;max-width:380px;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:28px 26px;
+box-shadow:0 1px 2px rgba(15,23,42,.04),0 12px 32px rgba(15,23,42,.08)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.brand img{width:36px;height:36px}
+h1{font-size:18px;margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px;margin:2px 0 0}
+label{display:block;font-size:13px;font-weight:600;margin:16px 0 6px}
+input{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-size:15px;
+background:var(--card);color:var(--text);font-family:inherit}
+input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.18)}
+button{width:100%;min-height:44px;margin-top:22px;border:0;border-radius:10px;background:var(--primary);color:#fff;
+font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+button:hover{background:var(--primary-h)}
+.err{background:#FEF3F2;border:1px solid #FECDCA;color:#B42318;border-radius:10px;padding:10px 12px;font-size:13px;margin-top:14px}
+.foot{margin-top:18px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<form class="card" method="post" action="login" autocomplete="off">
+  <div class="brand"><img src="static/favicon.svg" alt=""><div><h1>VPS Guard</h1><p class="sub">Dasbor keamanan VPS · masuk untuk melanjutkan</p></div></div>
+  __ERR__
+  <label for="u">Nama pengguna</label>
+  <input id="u" name="user" autocomplete="off" autocapitalize="none" spellcheck="false" required autofocus>
+  <label for="p">Sandi</label>
+  <input id="p" name="pass" type="password" autocomplete="off" required>
+  <button type="submit">Masuk</button>
+  <div class="foot">v__VERSION__ · © suwazed</div>
+</form>
+</body>
+</html>
