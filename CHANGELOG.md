@@ -1,5 +1,9 @@
 # Catatan perubahan
 
+## 0.1.1
+
+- Perbaikan karakter rusak di judul panel ("Serangan SSH · 24 jam", "Login SSH berhasil · 24 jam") dan teks "Memuat…".
+
 ## 0.1.0
 
 - Rilis pertama: dasbor keamanan VPS, hanya membaca.
