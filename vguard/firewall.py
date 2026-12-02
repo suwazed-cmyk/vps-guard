@@ -31,9 +31,13 @@ def _is_v6(ip):
     return ":" in ip
 
 
-def build(fam, watch, closed, blocked, connbytes=True):
-    """Daftar aturan (list argumen) untuk satu keluarga alamat."""
+def build(fam, watch, closed, blocked, connbytes=True, trusted=(), act_bytes=ACT_BYTES):
+    """Daftar aturan (list argumen) untuk satu keluarga alamat.
+
+    trusted: IP/jaringan tepercaya dari Pengaturan; dihitung sebagai "VPN/internal" dan boleh melewati port yang ditutup.
+    """
     tool, priv, v = fam
+    priv = list(priv) + [t for t in trusted if _is_v6(t) == (v == 6)]
     R = [["-i", "lo", "-j", "RETURN"]]
     for ip in blocked:
         if _is_v6(ip) == (v == 6):
@@ -45,7 +49,7 @@ def build(fam, watch, closed, blocked, connbytes=True):
             R.append(base + ["-s", net, "-m", "conntrack", "--ctstate", "NEW", "-m", "comment", "--comment", tag + ":vpn:new"])
         R.append(base + ["-m", "conntrack", "--ctstate", "NEW", "-m", "comment", "--comment", tag + ":all:new"])
         if connbytes:
-            cb = ["-m", "connbytes", "--connbytes", "%d:" % ACT_BYTES, "--connbytes-dir", "original", "--connbytes-mode", "bytes"]
+            cb = ["-m", "connbytes", "--connbytes", "%d:" % act_bytes, "--connbytes-dir", "original", "--connbytes-mode", "bytes"]
             for net in priv:
                 R.append(base + ["-s", net] + cb + ["-m", "comment", "--comment", tag + ":vpn:act"])
             R.append(base + cb + ["-m", "comment", "--comment", tag + ":all:act"])
@@ -63,14 +67,15 @@ class Firewall:
         self.connbytes = True
         self.ok = {"iptables": None, "ip6tables": None}
 
-    def apply(self, watch, closed, blocked):
+    def apply(self, watch, closed, blocked, trusted=(), act_bytes=ACT_BYTES):
         """Bangun ulang chain bila isinya berubah, dan pastikan INPUT melompat ke chain di urutan pertama."""
         watch = sorted(set(watch))
         closed = sorted(set(closed))
         blocked = sorted(set(blocked))
+        trusted = sorted(set(trusted))
         for fam in FAMS:
             tool = fam[0]
-            rules = build(fam, watch, closed, blocked, self.connbytes)
+            rules = build(fam, watch, closed, blocked, self.connbytes, trusted, act_bytes)
             h = hashlib.sha1(repr(rules).encode()).hexdigest()[:12]
             code, out = _ipt(tool, ["-S", CHAIN])
             have = code == 0 and ("vg:rev:" + h) in out
@@ -90,7 +95,7 @@ class Firewall:
                             # Modul connbytes tidak ada: lanjut tanpa hitungan lalu lintas nyata
                             log.warning("%s: connbytes tidak tersedia, hanya menghitung koneksi baru", tool)
                             self.connbytes = False
-                            return self.apply(watch, closed, blocked)
+                            return self.apply(watch, closed, blocked, trusted, act_bytes)
                 _ipt(tool, ["-A", CHAIN, "-m", "comment", "--comment", "vg:rev:" + h])
                 if failed:
                     log.warning("%s: %d aturan VPS Guard gagal dipasang", tool, failed)

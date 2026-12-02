@@ -331,7 +331,11 @@ def _n(x):
     return "{:,}".format(x).replace(",", ".")
 
 
-def checks(s):
+def checks(s, cfg=None):
+    cfg = cfg or {}
+    warn_fails = cfg.get("warn_ssh_fails", 1000)
+    warn_disk = cfg.get("warn_disk", 85)
+    warn_mem = cfg.get("warn_mem", 90)
     out = []
 
     def add(level, title, detail, hint="", action=None):
@@ -349,6 +353,12 @@ def checks(s):
     elif pw and not f2b["active"]:
         add("warn", "Login SSH dengan sandi aktif tanpa fail2ban", "IP yang menebak sandi tidak diblokir otomatis.",
             "Pasang fail2ban.", {"action": "fail2ban_install"})
+    elif pw and ssh["fails"] > warn_fails:
+        add("warn", "Serangan SSH tinggi walau fail2ban aktif",
+            "%s percobaan gagal dalam 24 jam (batas peringatan %s); %s IP sedang diblokir." % (
+                _n(ssh["fails"]), _n(warn_fails), f2b["banned"] if f2b["banned"] is not None else "?"),
+            "Matikan login SSH dengan sandi bila kunci SSH sudah siap.",
+            {"action": "ssh_password_off"} if c.get("root_keys", 0) > 0 else None)
     elif pw:
         add("ok", "Login SSH dilindungi fail2ban",
             "Login sandi masih aktif; %s IP sedang diblokir." % (f2b["banned"] if f2b["banned"] is not None else "?"), "")
@@ -390,9 +400,9 @@ def checks(s):
         add("warn", "VPS perlu reboot", "Ada pembaruan kernel/pustaka yang baru aktif setelah reboot.", "")
     if sy["disk_total"]:
         pct = sy["disk_used"] * 100 / sy["disk_total"]
-        if pct >= 85:
+        if pct >= warn_disk:
             add("crit" if pct >= 95 else "warn", "Disk terpakai %d%%" % pct, "Sisa ruang hampir habis.", "")
-    if sy["mem_total"] and sy["mem_used"] * 100 / sy["mem_total"] >= 90:
+    if sy["mem_total"] and sy["mem_used"] * 100 / sy["mem_total"] >= warn_mem:
         add("warn", "RAM terpakai %d%%" % (sy["mem_used"] * 100 / sy["mem_total"]), "", "")
     new = [x for x in ssh["logins"] if x.get("new")]
     if new:
@@ -448,12 +458,15 @@ class Collector(threading.Thread):
     EVERY = 60
     UPD_EVERY = 6 * 3600
 
-    def __init__(self, firewall=None, usage=None, actions=None):
+    def __init__(self, firewall=None, usage=None, actions=None, settings=None):
         super().__init__(name="collector", daemon=True)
         self.snap = None
         self.lock = threading.Lock()
         self.known = KnownIps()
-        self.fwall, self.usage, self.actions = firewall, usage, actions
+        self.fwall, self.usage, self.actions, self.settings = firewall, usage, actions, settings
+        if settings:
+            self.EVERY = settings.get("interval")
+            self.UPD_EVERY = settings.get("apt_hours") * 3600
         self._upd = {"ok": False, "total": None, "security": None}
         self._upd_at = 0
         self._kick = threading.Event()
@@ -465,6 +478,10 @@ class Collector(threading.Thread):
 
     def collect(self):
         now = time.time()
+        cfg = self.settings.all() if self.settings else {}
+        if cfg:
+            self.EVERY = cfg["interval"]
+            self.UPD_EVERY = cfg["apt_hours"] * 3600
         if now - self._upd_at > self.UPD_EVERY:
             self._upd = updates()
             self._upd_at = now
@@ -474,14 +491,18 @@ class Collector(threading.Thread):
         self.known.mark(ssh["logins"])
         plist = ports(set(c["ports"] or [22]), fw)
         closed = set(self.actions.closed()) if self.actions else set()
+        keep = self.settings.keep_open() if self.settings else set()
         # Port terbuka ke internet (atau ditutup VPS Guard) diamati lewat penghitung firewall
         for p in plist:
+            if (p["proto"], p["port"]) in keep and p["scope"] == "all" and not p.get("essential"):
+                p.update(essential="Ditetapkan di Pengaturan", status="ok", note="Ditetapkan wajib terbuka di Pengaturan")
             if (p["proto"], p["port"]) in closed:
                 p.update(closed=True, exposure="filtered", status="ok", note="Ditutup dari internet oleh VPS Guard")
         watch = [(p["proto"], p["port"]) for p in plist if p["exposure"] in ("internet", "unknown") or p.get("closed")][:40]
         if self.fwall:
             try:
-                self.fwall.apply(watch, closed, self.actions.blocked() if self.actions else [])
+                self.fwall.apply(watch, closed, self.actions.blocked() if self.actions else [],
+                                 cfg.get("trusted", []), cfg.get("act_kb", 4) * 1024)
                 if self.usage:
                     self.usage.update(self.fwall.counters(), watch, now)
             except Exception:
@@ -491,7 +512,7 @@ class Collector(threading.Thread):
                 u = self.usage.summary(p["proto"], p["port"], now) if self.usage else None
                 if u is not None:
                     p["usage"] = u
-                    p["suggest"] = usage_mod.suggest(p, u, p.get("essential", ""))
+                    p["suggest"] = usage_mod.suggest(p, u, p.get("essential", ""), cfg.get("min_obs_hours", 24) * 3600)
                     code = p["suggest"]["code"]
                     if p["status"] != "crit" and code in ("suggest_close", "unused", "watching"):
                         p["status"] = "warn"
@@ -499,7 +520,7 @@ class Collector(threading.Thread):
                         p["status"] = "ok"
         s = {"at": int(now), "ssh": ssh, "sshd": c, "fail2ban": fail2ban(), "firewall": fw, "ports": plist,
              "services": services(), "system": system(), "updates": dict(self._upd, at=int(self._upd_at))}
-        s["checks"], s["score"] = checks(s)
+        s["checks"], s["score"] = checks(s, cfg)
         s["firewall"] = {"ok": fw["ok"], "policy": fw["policy"], "rules": len(fw["rules"]),
                          "guard": bool(self.fwall and self.fwall.ok.get("iptables")),
                          "connbytes": bool(self.fwall and self.fwall.connbytes)}

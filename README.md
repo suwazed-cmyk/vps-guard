@@ -76,6 +76,18 @@ python3 vpsguard.py --demo
 
 Membuka `http://127.0.0.1:2130` dengan data contoh (alamat IP dokumentasi, bukan data sungguhan).
 
+## Pengaturan
+
+Ikon roda gigi di kanan atas membuka Pengaturan. Semua nilai diperiksa batasnya sebelum disimpan (`data/settings.json`).
+
+| Bagian | Isi (bawaan) |
+|---|---|
+| fail2ban (SSH) | Salah sandi sebelum diblokir (5), rentang (10 menit), lama blokir pertama (60 menit), naik bila mengulang (ya), maksimum (168 jam) |
+| IP & jaringan tepercaya | Daftar IP/jaringan yang tidak pernah diblokir, dihitung sebagai VPN/internal, dan bisa melewati port yang ditutup |
+| Saran port | Port yang selalu wajib terbuka, lama pengamatan (24 jam), batas lalu lintas nyata (4 KB per koneksi) |
+| Peringatan | Serangan SSH 24 jam (1.000), disk (85%), RAM (90%) |
+| Pengumpulan data | Interval (60 detik), cek apt (tiap 6 jam) |
+
 ## Keamanan aplikasi ini
 
 - Layanan berjalan sebagai root karena perlu membaca log SSH, `sshd -T`, iptables, dan nama proses di `ss`, serta menjalankan tindakan di atas. Hanya daftar tindakan tetap; tidak ada fitur untuk menjalankan perintah bebas. Semua perintah dijalankan tanpa shell.

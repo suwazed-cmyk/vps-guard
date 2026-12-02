@@ -54,6 +54,24 @@ html,body{min-width:0}
 .vg-cf ul{margin:8px 0;padding-left:20px;font-size:14px;line-height:1.5}
 #dlgConfirm{max-width:520px}
 
+/* pengaturan */
+#dlgSettings{width:min(720px,calc(100vw - 24px));max-width:none;padding:0}
+#dlgSettings form{display:flex;flex-direction:column;max-height:min(86vh,820px)}
+.vg-set-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
+.vg-set-body{overflow:auto;padding:4px 20px 12px}
+.vg-set-foot{padding:12px 20px;border-top:1px solid var(--border);margin:0;display:flex;gap:8px;align-items:center}
+.vg-set-sec{padding:14px 0;border-top:1px solid var(--border)}
+.vg-set-sec:first-child{border-top:0}
+.vg-set-sec h4{margin:0 0 4px;font-size:14px}
+.vg-set-sec>p{margin:0 0 10px;line-height:1.45}
+.vg-set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.vg-set-grid label{display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;color:var(--text-2)}
+.vg-set-grid input[type=number],.vg-set-grid textarea{width:100%;min-height:38px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text)}
+.vg-set-grid textarea{font-family:var(--mono);font-size:13px;resize:vertical}
+.vg-set-grid .muted.sm{margin-top:3px}
+.vg-set-wide{grid-column:1/-1}
+@media (max-width:560px){.vg-set-grid{grid-template-columns:minmax(0,1fr)}.vg-set-foot{flex-wrap:wrap}}
+
 /* baris tabel bermasalah */
 .itable tr.vg-row-crit td{background:color-mix(in srgb,var(--bad) 7%,transparent)}
 .itable tr.vg-row-warn td{background:color-mix(in srgb,var(--warn) 8%,transparent)}

@@ -276,6 +276,54 @@
     try { await api('api/refresh', {}); toast('Data sedang dikumpulkan ulang…', 'ok'); setTimeout(load, 4000); }
     catch (e) { toast(e.message, 'err'); }
   });
+  // ---------- Pengaturan ----------
+  const SET_GROUPS = [
+    ['fail2ban (SSH)', 'Berlaku saat fail2ban dipasang lewat VPS Guard. Perubahan langsung diterapkan bila fail2ban sudah aktif.',
+      ['f2b_maxretry', 'f2b_findtime', 'f2b_bantime', 'f2b_maxtime', 'f2b_increment']],
+    ['IP & jaringan tepercaya', 'Tidak pernah diblokir (fail2ban maupun blokir manual), dihitung sebagai VPN/internal, dan tetap bisa melewati port yang ditutup. Satu IP atau jaringan per baris, misalnya IP kantor atau 203.0.113.0/24.',
+      ['trusted']],
+    ['Saran port', 'Port di daftar "selalu wajib terbuka" tidak akan disarankan ditutup dan tidak bisa ditutup. Format: 2128 atau 1194/udp, satu per baris.',
+      ['keep_open', 'min_obs_hours', 'act_kb']],
+    ['Peringatan', '', ['warn_ssh_fails', 'warn_disk', 'warn_mem']],
+    ['Pengumpulan data', '', ['interval', 'apt_hours']],
+  ];
+  function setField(k, sp, v) {
+    const id = 'set_' + k;
+    if (sp.type === 'bool') return '<label class="chk vg-set-wide"><input type="checkbox" id="' + id + '" data-k="' + k + '"' + (v ? ' checked' : '') + '> ' + esc(sp.label) + '</label>';
+    if (sp.type === 'nets' || sp.type === 'ports') return '<div class="vg-set-wide"><label for="' + id + '">' + esc(sp.label) + '</label><textarea id="' + id + '" data-k="' + k + '" rows="3" spellcheck="false" autocapitalize="none" placeholder="' + (sp.type === 'nets' ? '203.0.113.10&#10;198.51.100.0/24' : '2128&#10;1194/udp') + '">' + esc((v || []).join('\n')) + '</textarea></div>';
+    return '<div><label for="' + id + '">' + esc(sp.label) + '</label><input id="' + id + '" data-k="' + k + '" type="number" min="' + sp.min + '" max="' + sp.max + '" value="' + esc(v) + '"><div class="muted sm">bawaan ' + esc(sp.default) + ' · ' + sp.min + '–' + sp.max + '</div></div>';
+  }
+  function openSettings(values) {
+    const d = S.data || {}, spec = d.settings_spec || {}, cur = values || d.settings || {};
+    $('#setBody').innerHTML = SET_GROUPS.map(g => '<section class="vg-set-sec"><h4>' + esc(g[0]) + '</h4>' + (g[1] ? '<p class="muted sm">' + esc(g[1]) + '</p>' : '') +
+      '<div class="vg-set-grid">' + g[2].filter(k => spec[k]).map(k => setField(k, spec[k], cur[k])).join('') + '</div></section>').join('') +
+      (d.me_ip ? '<p class="muted sm">IP Anda sekarang: <span class="mono">' + esc(d.me_ip) + '</span></p>' : '');
+    const dl = $('#dlgSettings');
+    if (!dl.open) dl.showModal();
+  }
+  $('#btnSettings').addEventListener('click', () => { if (!S.data) return toast('Data belum siap', 'err'); openSettings(); });
+  $('#setDefaults').addEventListener('click', () => {
+    const spec = (S.data || {}).settings_spec || {};
+    openSettings(Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v.default])));
+    toast('Nilai bawaan diisi. Klik Simpan untuk menerapkan.', 'info');
+  });
+  document.querySelectorAll('#dlgSettings [data-close]').forEach(b => b.addEventListener('click', () => $('#dlgSettings').close()));
+  $('#setForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const spec = (S.data || {}).settings_spec || {}, out = {};
+    document.querySelectorAll('#setBody [data-k]').forEach(el => {
+      const k = el.dataset.k, t = (spec[k] || {}).type;
+      out[k] = t === 'bool' ? el.checked : (t === 'nets' || t === 'ports') ? el.value.split(/[\n,]+/).map(x => x.trim()).filter(Boolean) : el.value;
+    });
+    try {
+      const r = await api('api/action', { action: 'save_settings', settings: out });
+      $('#dlgSettings').close();
+      toast(r.message || 'Tersimpan', 'ok');
+      api('api/refresh', {}).catch(() => {});
+      setTimeout(load, 2500);
+    } catch (err) { toast(err.message, 'err'); }
+  });
+
   $('#blkForm').addEventListener('submit', e => {
     e.preventDefault();
     const ip = $('#blkIp').value.trim();

@@ -87,7 +87,7 @@ def snapshot():
             u = U.get(p["port"], {"vpn_new": 0, "pub_new": 3000, "vpn_act": 0, "pub_act": 9000, "observed": 3 * 86400})
             p["essential"] = p["note"] if p["status"] == "ok" else ""
             p["usage"] = u
-            p["suggest"] = suggest(p, u, p["essential"])
+            p["suggest"] = suggest(p, u, p["essential"], 24 * 3600)
     s["firewall"]["guard"] = True
     s["firewall"]["connbytes"] = True
     s["checks"], s["score"] = checks(s)

@@ -84,7 +84,7 @@ class Usage:
         return tot
 
 
-def suggest(p, u, essential):
+def suggest(p, u, essential, min_obs=MIN_OBS):
     """Saran untuk satu port yang terbuka ke internet. Mengembalikan dict {code, text, close}.
 
     code: essential | used | suggest_close | unused | watching | closed
@@ -98,9 +98,9 @@ def suggest(p, u, essential):
         return {"code": "used", "close": False,
                 "text": "Ada lalu lintas nyata dari internet (%s paket dalam %s). Jangan ditutup kecuali Anda yakin."
                         % (_n(u["pub_act"]), _dur(u["observed"]))}
-    if u["observed"] < MIN_OBS:
+    if u["observed"] < min_obs:
         return {"code": "watching", "close": False,
-                "text": "Masih diamati (%d dari 24 jam). Saran muncul setelah cukup data." % obs_h}
+                "text": "Masih diamati (%d dari %d jam). Saran muncul setelah cukup data." % (obs_h, min_obs // 3600)}
     if u["vpn_new"] > 0 or u["vpn_act"] > 0:
         return {"code": "suggest_close", "close": True,
                 "text": "Disarankan tutup. %s: %s koneksi dari VPN/jaringan internal, 0 lalu lintas nyata dari internet (%s ketukan pemindai)."

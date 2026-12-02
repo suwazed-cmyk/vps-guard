@@ -113,10 +113,17 @@ class Actions:
         self.save()
         return "Port %d/%s dibuka lagi ke internet." % (port, proto.upper())
 
-    def block_ip(self, ip, admin_ip, trusted):
+    def block_ip(self, ip, admin_ip, trusted, trusted_nets=()):
         ip = norm_ip(ip)
         if is_private(ip):
             raise ActionError("IP privat/VPN/lokal tidak bisa diblokir dari sini")
+        a = ipaddress.ip_address(ip)
+        for n in trusted_nets:
+            try:
+                if a in ipaddress.ip_network(n, strict=False):
+                    raise ActionError("IP ini termasuk IP/jaringan tepercaya di Pengaturan")
+            except ValueError:
+                continue
         if ip == admin_ip:
             raise ActionError("Itu IP Anda sendiri yang sedang membuka panel")
         if ip in trusted:
@@ -139,13 +146,20 @@ class Actions:
         return "Blokir IP %s dibuka." % ip
 
     # ------------------------------------------------------------ fail2ban
-    def fail2ban_install(self, ssh_ports, ignore):
-        ign = " ".join(["127.0.0.1/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"] +
-                       sorted({norm_ip(x) for x in ignore if x and not is_private(x)}))
-        jail = ("# Dibuat oleh VPS Guard. Hapus berkas ini untuk mengembalikan bawaan.\n"
-                "[sshd]\nenabled = true\nport = %s\nbackend = systemd\nmaxretry = 5\nfindtime = 10m\n"
-                "bantime = 1h\nbantime.increment = true\nbantime.maxtime = 1w\nignoreip = %s\n"
-                % (",".join(str(p) for p in ssh_ports), ign))
+    @staticmethod
+    def jail_text(ssh_ports, ignore, cfg):
+        ign = ["127.0.0.1/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]
+        ign += sorted({norm_ip(x) for x in ignore if x and not is_private(x)})
+        ign += [t for t in cfg.get("trusted", []) if t not in ign]
+        return ("# Dibuat oleh VPS Guard (ubah lewat Pengaturan di dasbor). Hapus berkas ini untuk mengembalikan bawaan.\n"
+                "[sshd]\nenabled = true\nport = %s\nbackend = systemd\nmaxretry = %d\nfindtime = %dm\n"
+                "bantime = %dm\nbantime.increment = %s\nbantime.maxtime = %dh\nignoreip = %s\n"
+                % (",".join(str(p) for p in ssh_ports), cfg.get("f2b_maxretry", 5), cfg.get("f2b_findtime", 10),
+                   cfg.get("f2b_bantime", 60), "true" if cfg.get("f2b_increment", True) else "false",
+                   cfg.get("f2b_maxtime", 168), " ".join(ign)))
+
+    def fail2ban_install(self, ssh_ports, ignore, cfg=None):
+        jail = self.jail_text(ssh_ports, ignore, cfg or {})
         os.makedirs(JOBDIR, exist_ok=True)
         jf = os.path.join(JOBDIR, "jail.local")
         _write(jf, jail, 0o600)
@@ -155,6 +169,19 @@ class Actions:
                   "systemctl enable fail2ban >/dev/null 2>&1\nsystemctl restart fail2ban\nsleep 2\n"
                   "fail2ban-client status sshd\necho SELESAI\n" % (jf, JAIL))
         return self.start_job("fail2ban", "Pasang & aktifkan fail2ban", script)
+
+    def fail2ban_reconfigure(self, ssh_ports, ignore, cfg):
+        """Tulis ulang jail VPS Guard dan muat ulang fail2ban (hanya bila jail VPS Guard sudah ada)."""
+        if not os.path.exists(JAIL):
+            return ""
+        old = read(JAIL)
+        _write(JAIL, self.jail_text(ssh_ports, ignore, cfg))
+        code, _ = run(["fail2ban-client", "reload"], timeout=30)
+        if code != 0:
+            _write(JAIL, old)
+            run(["fail2ban-client", "reload"], timeout=30)
+            raise ActionError("fail2ban menolak pengaturan baru; dikembalikan seperti semula.")
+        return "Aturan fail2ban diperbarui."
 
     def fail2ban_disable(self):
         if os.path.exists(JAIL):

@@ -1,5 +1,12 @@
 # Catatan perubahan
 
+## 0.3.0
+
+- Halaman Pengaturan (ikon roda gigi): aturan fail2ban (batas salah sandi, rentang, lama blokir, kenaikan, maksimum), IP/jaringan tepercaya, port yang selalu wajib terbuka, lama pengamatan dan batas lalu lintas nyata untuk saran port, ambang peringatan (serangan SSH, disk, RAM), interval pengumpulan dan cek apt.
+- IP/jaringan tepercaya tidak pernah diblokir (fail2ban maupun manual), dihitung sebagai VPN/internal, dan tetap bisa melewati port yang ditutup.
+- Mengubah aturan fail2ban langsung diterapkan bila fail2ban sudah aktif; bila ditolak fail2ban, dikembalikan seperti semula.
+- Setiap perubahan pengaturan dicatat di Riwayat tindakan.
+
 ## 0.2.1
 
 - Perbaikan: pengumpulan data sering gagal (dasbor lama di "Mengumpulkan data…") bila ada percobaan login SSH tepat saat log dibaca.
