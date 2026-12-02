@@ -1,5 +1,9 @@
 # Catatan perubahan
 
+## 0.5.1
+
+- Perbaikan: di Chrome terbaru, jendela sempit bisa membuat halaman terus mengecil; skala kini dihitung tanpa zoom dan dipantau dengan benar saat scrollbar muncul.
+
 ## 0.5.0
 
 - Dua bahasa: English dan Bahasa Indonesia. Pilihan bahasa ada di header (dan di pojok kanan atas halaman login); bawaannya English dan pilihan diingat di peramban.
