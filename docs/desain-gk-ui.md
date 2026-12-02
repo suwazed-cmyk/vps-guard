@@ -13,7 +13,7 @@ Implementasi rujukan: `static/` di repo VPS Guard (`gk-ui.css`, `theme.js`, `ind
 ## Aturan (diputuskan pemilik, Desember 2026)
 
 1. **Desktop di semua layar.** Tata letak 1280 px; layar lebih sempit diperkecil otomatis. Tidak boleh ada scroll ke samping. `html{overflow-y:scroll}` agar skala sama di halaman pendek dan panjang.
-2. **Sidebar biru tua, terkunci di kiri** (`position:fixed`), lebar tetap 236 px, menu berkelompok dengan label kapital kecil. **Tanpa angka/lencana di menu.** Nama menu panjang turun ke 2 baris lalu "…"; nama lengkap di `title`.
+2. **Navigasi.** Panel Gerbangku dan VPS Guard: **sidebar biru tua, terkunci di kiri** (`position:fixed`), lebar tetap 236 px, menu berkelompok dengan label kapital kecil. **Tanpa angka/lencana di menu.** Nama menu panjang turun ke 2 baris lalu "…"; nama lengkap di `title`. **NOC Monitor dan ACS-Pro memakai navbar atas** (tanpa sidebar) agar data selebar layar, dengan gaya yang sama: biru tua `#0f172a`, menu aktif bertanda biru, kontrol header gaya gk-ui.
 3. **Setiap menu sidebar = halaman sendiri** (rute hash `#/nama`), bukan gulir ke bagian. **Dasbor** berisi KPI, "Perlu diperhatikan", dan kartu ringkasan dari setiap halaman (klik → halaman itu).
 4. **Header (gaya panel Gerbangku)**: tombol ☰ (sembunyikan sidebar, diingat), kotak cari, tombol muat ulang, tombol tema, tombol pengguna ▾ (Kembali ke panel · Pengaturan · Keluar).
 5. **Pencarian sesuai halaman**: menyaring isi halaman aktif (baris tabel/kartu), placeholder berbeda per halaman, plus hasil "buka menu"; pintasan `/`, panah, Enter, Esc. Saringan dikosongkan saat pindah halaman dan tetap berlaku saat data diperbarui.
@@ -26,3 +26,5 @@ Implementasi rujukan: `static/` di repo VPS Guard (`gk-ui.css`, `theme.js`, `ind
 12. **Header tetap bersih** (latar terang); warna merek dibawa sidebar.
 13. **Copyright**: "© 2026 suwazed" di bawah sidebar (dengan versi) dan footer. Wajib tampil (lisensi).
 14. Contoh data di kode, demo, dan tangkapan layar memakai data umum (IP dokumentasi 192.0.2.x, 198.51.100.x, 203.0.113.x), **bukan data pengguna**.
+15. **Bahasa**: setiap aplikasi punya pilihan bahasa di header, hanya **English** dan **Bahasa Indonesia**, **bawaan English**, diingat di browser. Halaman login: pilihan di pojok kanan atas. **Setup wizard panel**: bahasa tetap menjadi langkah pertama di dalam wizard (bukan pilihan di header).
+16. Logika skala ada di `theme.js`: lebar diukur **tanpa zoom** dan dipantau lewat elemen `position:fixed` selebar layar (versi lama membuat halaman terus mengecil di Chrome terbaru).
