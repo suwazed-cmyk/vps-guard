@@ -1,5 +1,5 @@
 [Unit]
-Description=VPS Guard (dasbor keamanan VPS, hanya membaca)
+Description=VPS Guard (dasbor keamanan VPS)
 After=network-online.target
 Wants=network-online.target
 
@@ -9,13 +9,11 @@ WorkingDirectory=/opt/vps-guard
 ExecStart=/usr/bin/python3 /opt/vps-guard/vpsguard.py
 Restart=always
 RestartSec=3
-# root dibutuhkan untuk MEMBACA log SSH, sshd -T, iptables -S, dan nama proses di ss.
-# VPS Guard tidak mengubah sistem; berkas sistem dibuat hanya-baca untuk layanan ini.
+# root dibutuhkan untuk membaca log SSH, sshd -T, iptables, dan nama proses di ss, serta untuk
+# tindakan yang dipilih admin (firewall, fail2ban, pengaturan SSH). Hanya daftar tindakan tetap,
+# tanpa perintah bebas; setiap tindakan dicatat di /opt/vps-guard/data/audit.log.
 User=root
 Environment=PYTHONUNBUFFERED=1
-NoNewPrivileges=yes
-ProtectSystem=full
-ProtectHome=read-only
 PrivateTmp=yes
 TimeoutStopSec=10
 

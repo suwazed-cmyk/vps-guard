@@ -38,6 +38,22 @@ html,body{min-width:0}
 .vg-kv-r:first-child{border-top:0}
 .vg-kv-r>span:last-child{text-align:right;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px}
 
+/* tindakan */
+.vg-chk-a{margin-left:auto;flex:none;align-self:center}
+.vg-chk{align-items:flex-start}
+.vg-row.has-act{grid-template-columns:minmax(0,1fr) 60px auto 76px}
+.vg-row .btn.sm,.vg-kv-r .btn.sm{min-height:28px;padding:0 9px;font-size:12px}
+.vg-row .tag{justify-content:center}
+.vg-sg{font-size:13px;max-width:520px}
+.vg-sg .tag{margin-right:4px}
+.vg-note{margin-top:10px;line-height:1.5}
+.vg-inline{display:flex;gap:8px;margin-top:12px}
+.vg-inline input{flex:1;min-height:34px;padding:0 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);font-family:var(--mono);font-size:13px}
+.vg-job .logs{margin:0;max-height:220px;white-space:pre-wrap}
+.vg-cf p{margin:8px 0;font-size:14px;line-height:1.5}
+.vg-cf ul{margin:8px 0;padding-left:20px;font-size:14px;line-height:1.5}
+#dlgConfirm{max-width:520px}
+
 /* baris tabel bermasalah */
 .itable tr.vg-row-crit td{background:color-mix(in srgb,var(--bad) 7%,transparent)}
 .itable tr.vg-row-warn td{background:color-mix(in srgb,var(--warn) 8%,transparent)}
@@ -56,4 +72,6 @@ html,body{min-width:0}
   .kpis.hero .kpi .l,.kpis.hero .kpi .s{white-space:normal}
   .vg-host{display:none}
   .vg-chk .tag{min-width:56px}
+  .vg-chk{flex-wrap:wrap}
+  .vg-chk-a{margin-left:68px}
 }

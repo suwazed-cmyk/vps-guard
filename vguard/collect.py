@@ -9,6 +9,7 @@ import re
 import threading
 import time
 
+from . import usage as usage_mod
 from .util import DATA_DIR, log, read, run
 
 DAY = 86400
@@ -246,6 +247,7 @@ def ports(ssh_ports, fw):
         label = EXPECTED.get((x["proto"], x["port"]))
         if x["proto"] == "tcp" and x["port"] in ssh_ports:
             label = "SSH"
+        x["essential"] = label or ""
         if v == "blocked":
             x["status"], x["note"] = "ok", "Diblokir firewall VPS"
         elif label:
@@ -331,8 +333,8 @@ def _n(x):
 def checks(s):
     out = []
 
-    def add(level, title, detail, hint=""):
-        out.append({"level": level, "title": title, "detail": detail, "hint": hint})
+    def add(level, title, detail, hint="", action=None):
+        out.append({"level": level, "title": title, "detail": detail, "hint": hint, "action": action})
 
     c, f2b, ssh = s["sshd"], s["fail2ban"], s["ssh"]
     pw = c.get("passwordauthentication") == "yes"
@@ -342,10 +344,10 @@ def checks(s):
     elif pw and root and not f2b["active"]:
         add("crit", "Root bisa login dengan sandi tanpa pelindung",
             "%s percobaan sandi gagal dalam 24 jam dari %s IP, dan fail2ban tidak aktif." % (_n(ssh["fails"]), _n(ssh["unique_ips"])),
-            "Pasang fail2ban, atau matikan login sandi setelah kunci SSH siap.")
+            "Pasang fail2ban, atau matikan login sandi setelah kunci SSH siap.", {"action": "fail2ban_install"})
     elif pw and not f2b["active"]:
         add("warn", "Login SSH dengan sandi aktif tanpa fail2ban", "IP yang menebak sandi tidak diblokir otomatis.",
-            "Pasang fail2ban.")
+            "Pasang fail2ban.", {"action": "fail2ban_install"})
     elif pw:
         add("ok", "Login SSH dilindungi fail2ban",
             "Login sandi masih aktif; %s IP sedang diblokir." % (f2b["banned"] if f2b["banned"] is not None else "?"), "")
@@ -355,14 +357,19 @@ def checks(s):
         add("warn", "Tidak ada kunci SSH root", "authorized_keys root kosong.", "")
 
     for p in s["ports"]:
+        sg = p.get("suggest") or {}
+        name = "Port %s/%s (%s)" % (p["port"], p["proto"].upper(), p["proc"] or "?")
+        act = {"action": "close_port", "proto": p["proto"], "port": p["port"]}
         if p["status"] == "crit":
-            add("crit", "Port %s/%s terbuka ke internet" % (p["port"], p["proto"].upper()), p["note"] + " (" + (p["proc"] or "?") + ")",
-                "Batasi ke 127.0.0.1 atau blokir di firewall.")
-    odd = [p for p in s["ports"] if p["status"] == "warn"]
-    if odd:
-        add("warn", "%d port tak terduga terbuka ke internet" % len(odd),
-            ", ".join("%s/%s (%s)" % (p["port"], p["proto"].upper(), p["proc"] or "?") for p in odd),
-            "Bila port itu hanya dipakai lewat VPN, blokir dari internet.")
+            add("crit", name + " terbuka ke internet", p["note"] + ".",
+                "Layanan ini tidak seharusnya terbuka ke internet. Tutup dari internet.", act)
+        elif sg.get("code") in ("suggest_close", "unused"):
+            add("warn", name + " sebaiknya ditutup dari internet", sg["text"], "", act)
+    watching = [p for p in s["ports"] if (p.get("suggest") or {}).get("code") == "watching"]
+    if watching:
+        add("info", "%d port terbuka sedang diamati" % len(watching),
+            ", ".join("%s/%s (%s)" % (p["port"], p["proto"].upper(), p["proc"] or "?") for p in watching),
+            "Saran tutup/biarkan muncul setelah 24 jam pengamatan.")
     if s["firewall"]["ok"] and s["firewall"]["policy"] == "ACCEPT":
         add("info", "Kebijakan firewall INPUT: ACCEPT",
             "Port yang tidak diblokir aturan khusus bisa diakses dari internet. Firewall provider VPS tidak terlihat dari sini.", "")
@@ -375,7 +382,8 @@ def checks(s):
 
     u = s["updates"]
     if u.get("security"):
-        add("warn", "%d pembaruan keamanan tertunda" % u["security"], "%d paket bisa diperbarui." % u["total"], "apt-get upgrade")
+        add("warn", "%d pembaruan keamanan tertunda" % u["security"], "%d paket bisa diperbarui." % u["total"], "",
+            {"action": "security_updates"})
     sy = s["system"]
     if sy["reboot"]:
         add("warn", "VPS perlu reboot", "Ada pembaruan kernel/pustaka yang baru aktif setelah reboot.", "")
@@ -439,16 +447,19 @@ class Collector(threading.Thread):
     EVERY = 60
     UPD_EVERY = 6 * 3600
 
-    def __init__(self):
+    def __init__(self, firewall=None, usage=None, actions=None):
         super().__init__(name="collector", daemon=True)
         self.snap = None
         self.lock = threading.Lock()
         self.known = KnownIps()
+        self.fwall, self.usage, self.actions = firewall, usage, actions
         self._upd = {"ok": False, "total": None, "security": None}
         self._upd_at = 0
         self._kick = threading.Event()
 
-    def kick(self):
+    def kick(self, refresh_updates=False):
+        if refresh_updates:
+            self._upd_at = 0
         self._kick.set()
 
     def collect(self):
@@ -460,11 +471,37 @@ class Collector(threading.Thread):
         fw = iptables_input()
         ssh = parse_ssh(ssh_journal(), now)
         self.known.mark(ssh["logins"])
-        s = {"at": int(now), "ssh": ssh, "sshd": c, "fail2ban": fail2ban(), "firewall": fw,
-             "ports": ports(set(c["ports"] or [22]), fw), "services": services(), "system": system(),
-             "updates": dict(self._upd, at=int(self._upd_at))}
+        plist = ports(set(c["ports"] or [22]), fw)
+        closed = set(self.actions.closed()) if self.actions else set()
+        # Port terbuka ke internet (atau ditutup VPS Guard) diamati lewat penghitung firewall
+        for p in plist:
+            if (p["proto"], p["port"]) in closed:
+                p.update(closed=True, exposure="filtered", status="ok", note="Ditutup dari internet oleh VPS Guard")
+        watch = [(p["proto"], p["port"]) for p in plist if p["exposure"] in ("internet", "unknown") or p.get("closed")][:40]
+        if self.fwall:
+            try:
+                self.fwall.apply(watch, closed, self.actions.blocked() if self.actions else [])
+                if self.usage:
+                    self.usage.update(self.fwall.counters(), watch, now)
+            except Exception:
+                log.exception("firewall VPS Guard gagal diperbarui")
+        for p in plist:
+            if p["exposure"] in ("internet", "unknown") or p.get("closed"):
+                u = self.usage.summary(p["proto"], p["port"], now) if self.usage else None
+                if u is not None:
+                    p["usage"] = u
+                    p["suggest"] = usage_mod.suggest(p, u, p.get("essential", ""))
+                    code = p["suggest"]["code"]
+                    if p["status"] != "crit" and code in ("suggest_close", "unused", "watching"):
+                        p["status"] = "warn"
+                    elif p["status"] == "warn" and code == "used":
+                        p["status"] = "ok"
+        s = {"at": int(now), "ssh": ssh, "sshd": c, "fail2ban": fail2ban(), "firewall": fw, "ports": plist,
+             "services": services(), "system": system(), "updates": dict(self._upd, at=int(self._upd_at))}
         s["checks"], s["score"] = checks(s)
-        s["firewall"] = {"ok": fw["ok"], "policy": fw["policy"], "rules": len(fw["rules"])}
+        s["firewall"] = {"ok": fw["ok"], "policy": fw["policy"], "rules": len(fw["rules"]),
+                         "guard": bool(self.fwall and self.fwall.ok.get("iptables")),
+                         "connbytes": bool(self.fwall and self.fwall.connbytes)}
         return s
 
     def run(self):

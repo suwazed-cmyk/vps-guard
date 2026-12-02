@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#2563EB">
 <title>VPS Guard</title>
 <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="static/app.css?v=011">
-<link rel="stylesheet" href="static/vg.css?v=011">
+<link rel="stylesheet" href="static/app.css?v=020">
+<link rel="stylesheet" href="static/vg.css?v=020">
 <script src="static/theme.js"></script>
 </head>
 <body>
@@ -43,6 +43,11 @@
 
   <div class="kpis hero" id="kpis"></div>
 
+  <section class="panel vg-job" id="jobPanel" hidden>
+    <div class="panel-head"><h2 id="jobTitle">Proses</h2><span class="tag" id="jobState"></span></div>
+    <pre class="logs" id="jobLog"></pre>
+  </section>
+
   <section class="panel" id="chkPanel">
     <div class="panel-head"><h2>Perlu diperhatikan</h2><span class="muted sm" id="chkSum"></span></div>
     <div class="vg-checks" id="checks"></div>
@@ -67,10 +72,26 @@
   </div>
 
   <section class="panel">
-    <div class="panel-head"><h2>Port yang mendengarkan</h2><span class="muted sm">Firewall provider VPS tidak terlihat dari dalam VPS</span></div>
-    <div class="itable-wrap"><table class="itable"><thead><tr><th>Port</th><th>Proses</th><th>Alamat</th><th>Akses</th><th>Keterangan</th></tr></thead>
+    <div class="panel-head"><h2>Port yang mendengarkan</h2><span class="muted sm" id="portSum"></span></div>
+    <div class="itable-wrap"><table class="itable"><thead><tr><th>Port</th><th>Proses</th><th>Alamat</th><th>Akses</th><th>Saran</th><th class="r"></th></tr></thead>
       <tbody id="ports"></tbody></table></div>
+    <div class="muted sm vg-note">Saran dihitung dari lalu lintas yang benar-benar lewat: koneksi dari VPN/jaringan internal dibandingkan lalu lintas nyata dari internet (koneksi yang mengirim lebih dari 4 KB, sehingga ketukan bot pemindai tidak dihitung). Firewall provider VPS tidak terlihat dari dalam VPS.</div>
   </section>
+
+  <div class="grid-2 even">
+    <section class="panel">
+      <div class="panel-head"><h2>IP diblokir</h2><span class="muted sm" id="blkSum"></span></div>
+      <div id="blocked"></div>
+      <form class="vg-inline" id="blkForm" autocomplete="off">
+        <input id="blkIp" placeholder="IP yang ingin diblokir" spellcheck="false" autocapitalize="none">
+        <button class="btn sm" type="submit">Blokir</button>
+      </form>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Riwayat tindakan</h2><span class="muted sm" id="meIp"></span></div>
+      <div id="history"></div>
+    </section>
+  </div>
 
   <div class="grid-2 even">
     <section class="panel">
@@ -88,6 +109,14 @@
 </main>
 
 <div class="toasts" id="toasts" aria-live="polite" popover="manual"></div>
-<script src="static/app.js?v=011"></script>
+
+<dialog class="modal" id="dlgConfirm">
+  <form method="dialog">
+    <h3 id="cfTitle">Konfirmasi</h3>
+    <div id="cfMsg" class="vg-cf"></div>
+    <div class="dlg-actions"><button value="no" class="btn ghost">Batal</button><button value="yes" class="btn danger" id="cfYes">Ya</button></div>
+  </form>
+</dialog>
+<script src="static/app.js?v=020"></script>
 </body>
 </html>

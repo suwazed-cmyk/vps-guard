@@ -7,6 +7,7 @@ import random
 import time
 
 from .collect import checks, parse_ssh
+from .usage import suggest
 
 
 def _ssh_lines(now):
@@ -75,5 +76,26 @@ def snapshot():
                    "reboot": False},
         "updates": {"ok": True, "total": 6, "security": 2, "at": int(now - 3600)},
     }
+    # Contoh pemakaian port (hasil penghitung firewall) → saran berbasis bukti
+    U = {
+        2128: {"vpn_new": 18342, "pub_new": 214, "vpn_act": 96120, "pub_act": 0, "observed": 3 * 86400},
+        2129: {"vpn_new": 0, "pub_new": 37, "vpn_act": 0, "pub_act": 0, "observed": 3 * 86400},
+        8088: {"vpn_new": 12, "pub_new": 5230, "vpn_act": 80, "pub_act": 44100, "observed": 3 * 86400},
+    }
+    for p in s["ports"]:
+        if p["exposure"] == "internet":
+            u = U.get(p["port"], {"vpn_new": 0, "pub_new": 3000, "vpn_act": 0, "pub_act": 9000, "observed": 3 * 86400})
+            p["essential"] = p["note"] if p["status"] == "ok" else ""
+            p["usage"] = u
+            p["suggest"] = suggest(p, u, p["essential"])
+    s["firewall"]["guard"] = True
+    s["firewall"]["connbytes"] = True
     s["checks"], s["score"] = checks(s)
     return s
+
+
+def extra():
+    now = int(time.time())
+    return {"blocked": [{"ip": "203.0.113.120", "at": now - 7200}], "closed": [], "job": {},
+            "history": [{"ts": now - 7200, "user": "admin", "ip": "192.0.2.10", "action": "Blokir IP",
+                         "detail": "203.0.113.120", "ok": True}]}

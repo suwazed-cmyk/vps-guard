@@ -1,0 +1,234 @@
+"""Tindakan keamanan. Hanya daftar tetap ini yang bisa dijalankan; tidak ada perintah bebas.
+
+Setiap tindakan dicatat di data/audit.log (siapa, dari IP mana, kapan, hasilnya).
+"""
+import ipaddress
+import json
+import os
+import re
+import threading
+import time
+
+from .util import DATA_DIR, log, read, run
+
+STATE = os.path.join(DATA_DIR, "state.json")
+AUDIT = os.path.join(DATA_DIR, "audit.log")
+JOBDIR = os.path.join(DATA_DIR, "jobs")
+JAIL = "/etc/fail2ban/jail.d/vps-guard.local"
+SSHD_DROP = "/etc/ssh/sshd_config.d/00-vps-guard.conf"
+PRIV = ["127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]
+
+
+class ActionError(Exception):
+    pass
+
+
+def _write(path, text, mode=0o644):
+    tmp = path + ".vg-tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def is_private(ip):
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(a in ipaddress.ip_network(n) for n in PRIV)
+
+
+def norm_ip(ip):
+    try:
+        return str(ipaddress.ip_address(str(ip).strip()))
+    except ValueError:
+        raise ActionError("Alamat IP tidak valid")
+
+
+class Actions:
+    def __init__(self, firewall):
+        self.fw = firewall
+        self.lock = threading.Lock()
+        try:
+            with open(STATE) as f:
+                self.state = json.load(f)
+        except Exception:
+            self.state = {}
+        self.state.setdefault("closed", [])
+        self.state.setdefault("blocked", [])
+        self.job = None  # {"id","kind","unit","log","started"}
+
+    # ------------------------------------------------------------ util
+    def save(self):
+        os.makedirs(DATA_DIR, exist_ok=True)
+        _write(STATE, json.dumps(self.state, indent=1), 0o600)
+
+    def audit(self, who, ip, action, detail, ok=True):
+        rec = {"ts": int(time.time()), "user": who, "ip": ip, "action": action, "detail": detail, "ok": ok}
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(AUDIT, "a") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            os.chmod(AUDIT, 0o600)
+        except OSError as e:
+            log.warning("gagal menulis audit.log: %s", e)
+        log.info("tindakan %s oleh %s dari %s: %s (%s)", action, who, ip, detail, "ok" if ok else "gagal")
+
+    @staticmethod
+    def history(n=30):
+        out = []
+        for ln in read(AUDIT).splitlines()[-n:]:
+            try:
+                out.append(json.loads(ln))
+            except ValueError:
+                pass
+        return out[::-1]
+
+    def closed(self):
+        return [(x["proto"], int(x["port"])) for x in self.state["closed"]]
+
+    def blocked(self):
+        return [x["ip"] for x in self.state["blocked"]]
+
+    # ------------------------------------------------------------ firewall: port & IP
+    def close_port(self, proto, port, essential, exposed):
+        if proto not in ("tcp", "udp") or not (0 < port < 65536):
+            raise ActionError("Port tidak valid")
+        if essential:
+            raise ActionError("Port %d/%s wajib terbuka (%s) dan tidak bisa ditutup dari sini." % (port, proto.upper(), essential))
+        if (proto, port) not in exposed:
+            raise ActionError("Port itu tidak sedang terbuka ke internet")
+        if (proto, port) in self.closed():
+            return "sudah ditutup"
+        self.state["closed"].append({"proto": proto, "port": port, "at": int(time.time())})
+        self.save()
+        return "Port %d/%s ditutup dari internet; VPN dan jaringan internal tetap bisa." % (port, proto.upper())
+
+    def open_port(self, proto, port):
+        before = len(self.state["closed"])
+        self.state["closed"] = [x for x in self.state["closed"] if not (x["proto"] == proto and int(x["port"]) == port)]
+        if len(self.state["closed"]) == before:
+            raise ActionError("Port itu tidak sedang ditutup oleh VPS Guard")
+        self.save()
+        return "Port %d/%s dibuka lagi ke internet." % (port, proto.upper())
+
+    def block_ip(self, ip, admin_ip, trusted):
+        ip = norm_ip(ip)
+        if is_private(ip):
+            raise ActionError("IP privat/VPN/lokal tidak bisa diblokir dari sini")
+        if ip == admin_ip:
+            raise ActionError("Itu IP Anda sendiri yang sedang membuka panel")
+        if ip in trusted:
+            raise ActionError("IP ini pernah login SSH dengan berhasil; tidak diblokir demi keamanan akses Anda")
+        if ip in self.blocked():
+            return "sudah diblokir"
+        if len(self.state["blocked"]) >= 500:
+            raise ActionError("Daftar blokir penuh (500). Pakai fail2ban untuk pemblokiran otomatis.")
+        self.state["blocked"].append({"ip": ip, "at": int(time.time())})
+        self.save()
+        return "IP %s diblokir dari semua layanan VPS." % ip
+
+    def unblock_ip(self, ip):
+        ip = norm_ip(ip)
+        before = len(self.state["blocked"])
+        self.state["blocked"] = [x for x in self.state["blocked"] if x["ip"] != ip]
+        if len(self.state["blocked"]) == before:
+            raise ActionError("IP itu tidak ada di daftar blokir VPS Guard")
+        self.save()
+        return "Blokir IP %s dibuka." % ip
+
+    # ------------------------------------------------------------ fail2ban
+    def fail2ban_install(self, ssh_ports, ignore):
+        ign = " ".join(["127.0.0.1/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"] +
+                       sorted({norm_ip(x) for x in ignore if x and not is_private(x)}))
+        jail = ("# Dibuat oleh VPS Guard. Hapus berkas ini untuk mengembalikan bawaan.\n"
+                "[sshd]\nenabled = true\nport = %s\nbackend = systemd\nmaxretry = 5\nfindtime = 10m\n"
+                "bantime = 1h\nbantime.increment = true\nbantime.maxtime = 1w\nignoreip = %s\n"
+                % (",".join(str(p) for p in ssh_ports), ign))
+        os.makedirs(JOBDIR, exist_ok=True)
+        jf = os.path.join(JOBDIR, "jail.local")
+        _write(jf, jail, 0o600)
+        script = ("set -e\nexport DEBIAN_FRONTEND=noninteractive\n"
+                  "if ! command -v fail2ban-client >/dev/null; then apt-get update -q; apt-get install -y -q fail2ban; fi\n"
+                  "install -d /etc/fail2ban/jail.d\ninstall -m 644 '%s' '%s'\n"
+                  "systemctl enable fail2ban >/dev/null 2>&1\nsystemctl restart fail2ban\nsleep 2\n"
+                  "fail2ban-client status sshd\necho SELESAI\n" % (jf, JAIL))
+        return self.start_job("fail2ban", "Pasang & aktifkan fail2ban", script)
+
+    def fail2ban_disable(self):
+        if os.path.exists(JAIL):
+            os.remove(JAIL)
+        run(["systemctl", "disable", "--now", "fail2ban"])
+        return "fail2ban dimatikan. Paketnya tetap terpasang dan bisa diaktifkan lagi."
+
+    # ------------------------------------------------------------ SSH: login dengan sandi
+    def ssh_password(self, enable, root_keys):
+        if not enable and root_keys < 1:
+            raise ActionError("Belum ada kunci SSH untuk root. Pasang kunci dulu, kalau tidak Anda bisa terkunci di luar.")
+        if "sshd_config.d/*.conf" not in read("/etc/ssh/sshd_config"):
+            raise ActionError("sshd_config tidak memuat folder sshd_config.d; ubah manual.")
+        old = read(SSHD_DROP) if os.path.exists(SSHD_DROP) else None
+        if enable:
+            if os.path.exists(SSHD_DROP):
+                os.remove(SSHD_DROP)
+        else:
+            _write(SSHD_DROP, "# Dibuat oleh VPS Guard: SSH hanya menerima kunci. Hapus berkas ini untuk membatalkan.\n"
+                              "PasswordAuthentication no\nKbdInteractiveAuthentication no\n")
+        code, _ = run(["sshd", "-t"])
+        if code != 0:
+            # kembalikan seperti semula bila konfigurasi tidak valid
+            if old is None:
+                if os.path.exists(SSHD_DROP):
+                    os.remove(SSHD_DROP)
+            else:
+                _write(SSHD_DROP, old)
+            raise ActionError("Konfigurasi SSH tidak valid (sshd -t gagal); tidak ada yang diubah.")
+        c1, _ = run(["systemctl", "reload", "ssh"])
+        if c1 != 0:
+            run(["systemctl", "reload", "sshd"])
+        _, out = run(["sshd", "-T"])
+        now = re.search(r"^passwordauthentication (\S+)", out, re.M)
+        got = now.group(1) if now else "?"
+        if (got == "no") == enable:
+            raise ActionError("SSH dimuat ulang, tetapi pengaturan masih '%s'. Ada berkas lain yang menimpanya." % got)
+        return "Login SSH dengan sandi %s. Sesi SSH yang sedang terbuka tidak terputus." % ("dihidupkan" if enable else "dimatikan")
+
+    # ------------------------------------------------------------ pembaruan keamanan
+    def security_updates(self):
+        script = ("export DEBIAN_FRONTEND=noninteractive\napt-get update -q\n"
+                  "if command -v unattended-upgrade >/dev/null; then unattended-upgrade -v; "
+                  "else apt-get -y -q upgrade; fi\necho SELESAI\n")
+        return self.start_job("updates", "Pasang pembaruan keamanan", script)
+
+    # ------------------------------------------------------------ job latar belakang (systemd-run)
+    def start_job(self, kind, title, script):
+        with self.lock:
+            if self.job_status().get("running"):
+                raise ActionError("Masih ada proses lain berjalan: %s" % self.job["title"])
+            os.makedirs(JOBDIR, exist_ok=True)
+            jid = "%d" % time.time()
+            sh = os.path.join(JOBDIR, kind + ".sh")
+            lg = os.path.join(JOBDIR, kind + ".log")
+            _write(sh, "#!/bin/bash\n" + script, 0o700)
+            _write(lg, "", 0o600)
+            unit = "vps-guard-%s-%s" % (kind, jid)
+            # systemd-run: proses tetap jalan walaupun VPS Guard di-restart
+            code, _ = run(["systemd-run", "--unit", unit, "--collect", "--quiet", "-p", "StandardOutput=append:" + lg,
+                           "-p", "StandardError=append:" + lg, "/bin/bash", sh])
+            if code != 0:
+                raise ActionError("Gagal memulai proses latar belakang")
+            self.job = {"id": jid, "kind": kind, "title": title, "unit": unit, "log": lg, "started": int(time.time())}
+            return "%s dimulai di latar belakang." % title
+
+    def job_status(self):
+        j = self.job
+        if not j:
+            return {}
+        _, st = run(["systemctl", "is-active", j["unit"]])
+        st = st.strip()
+        running = st in ("active", "activating")
+        tail = read(j["log"])[-4000:]
+        ok = None if running else ("SELESAI" in tail)
+        return {"title": j["title"], "kind": j["kind"], "started": j["started"], "running": running, "ok": ok,
+                "log": tail}

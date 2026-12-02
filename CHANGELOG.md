@@ -1,5 +1,12 @@
 # Catatan perubahan
 
+## 0.2.0
+
+- Tindakan satu klik dengan konfirmasi: pasang/matikan fail2ban, blokir/buka blokir IP, tutup/buka port dari internet, matikan/hidupkan login SSH dengan sandi, pasang pembaruan keamanan.
+- Saran tutup port berdasarkan lalu lintas nyata: penghitung firewall memisahkan koneksi dari VPN/jaringan internal dan lalu lintas dari internet; ketukan bot pemindai tidak dihitung. Saran muncul setelah 24 jam pengamatan.
+- Pengaman: IP Anda, IP privat/VPN, dan IP yang pernah login SSH tidak bisa diblokir; port wajib (SSH, panel, VPN) tidak bisa ditutup; matikan login sandi butuh kunci SSH; setiap tindakan dicatat di Riwayat tindakan.
+- Port yang ditutup dan IP yang diblokir diterapkan ulang otomatis setelah VPS reboot.
+
 ## 0.1.1
 
 - Perbaikan karakter rusak di judul panel ("Serangan SSH · 24 jam", "Login SSH berhasil · 24 jam") dan teks "Memuat…".

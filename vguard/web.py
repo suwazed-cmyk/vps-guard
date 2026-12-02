@@ -196,7 +196,7 @@ def make_handler(app):
                 if not snap:
                     return self.json({"loading": True, "version": VERSION})
                 return self.json(dict(snap, version=VERSION, user=s["user"], panel=bool(s.get("panel")),
-                                      demo=app.demo))
+                                      demo=app.demo, me_ip=self.ip(), **app.extra()))
             return self.json({"error": "Tidak ada"}, 404)
 
         def _post(self):
@@ -225,12 +225,28 @@ def make_handler(app):
                 app.limiter.fail(ip)
                 log.warning("login gagal dari %s", ip)
                 return self.login_page("Nama pengguna atau sandi salah.")
-            if path == "/api/refresh":
-                if not self.session():
+            if path in ("/api/refresh", "/api/action"):
+                s = self.session()
+                if not s:
                     return self.json({"error": "Belum login"}, 401)
-                if app.collector:
-                    app.collector.kick()
-                return self.json({"ok": True})
+                # Anti-CSRF: wajib header khusus + JSON (memaksa preflight CORS dari situs lain)
+                if self.headers.get("X-VG") != "1" or "application/json" not in self.headers.get("Content-Type", ""):
+                    return self.json({"error": "Permintaan ditolak"}, 403)
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > MAX_BODY:
+                    return self.json({"error": "Terlalu besar"}, 413)
+                try:
+                    body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+                    if not isinstance(body, dict):
+                        raise ValueError
+                except ValueError:
+                    return self.json({"error": "JSON tidak valid"}, 400)
+                if path == "/api/refresh":
+                    if app.collector:
+                        app.collector.kick(bool(body.get("updates")))
+                    return self.json({"ok": True})
+                code, res = app.do_action(body, s["user"], self.ip())
+                return self.json(res, code)
             return self.json({"error": "Tidak ada"}, 404)
 
     return H
