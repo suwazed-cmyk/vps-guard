@@ -87,12 +87,15 @@ def sshd_config():
 def fail2ban():
     code, out = run(["systemctl", "is-active", "fail2ban"])
     active = out.strip() == "active"
-    banned = None
+    banned, ips = None, []
     if active:
         c2, o2 = run(["fail2ban-client", "status", "sshd"])
         m = re.search(r"Currently banned:\s*(\d+)", o2)
         banned = int(m.group(1)) if m else None
-    return {"active": active, "banned": banned}
+        m = re.search(r"Banned IP list:\s*(.*)", o2)
+        if m:
+            ips = [x for x in m.group(1).split() if re.fullmatch(r"[0-9a-fA-F:.]+", x)][:500]
+    return {"active": active, "banned": banned, "ips": ips}
 
 
 # ---------------------------------------------------------------- Port & firewall

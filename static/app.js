@@ -85,6 +85,7 @@
       case 'open_port': return ['Buka lagi port ' + a.port + '/' + a.proto.toUpperCase() + '?', '<p>Port ' + P(a.port, a.proto) + ' kembali bisa diakses dari internet.</p>', 'Buka lagi'];
       case 'block_ip': return ['Blokir IP ' + a.ip + '?', '<p>Semua lalu lintas dari <b class="mono">' + esc(a.ip) + '</b> ke VPS ini ditolak (SSH, panel, dan semua layanan).</p><p class="muted">IP Anda sendiri, IP privat/VPN, dan IP yang pernah login SSH dengan berhasil tidak bisa diblokir.</p>', 'Blokir'];
       case 'unblock_ip': return ['Buka blokir ' + a.ip + '?', '<p>IP <b class="mono">' + esc(a.ip) + '</b> bisa mengakses VPS lagi.</p>', 'Buka blokir', false];
+      case 'unban_f2b': return ['Buka blokir fail2ban untuk ' + a.ip + '?', '<p>IP <b class="mono">' + esc(a.ip) + '</b> bisa mencoba login SSH lagi. Bila terus salah sandi, fail2ban akan memblokirnya lagi.</p><p class="muted">Agar tidak pernah diblokir, tambahkan ke IP tepercaya di Pengaturan.</p>', 'Buka blokir', false];
       case 'fail2ban_install': return ['Pasang fail2ban?', '<p>fail2ban dipasang dari apt lalu diaktifkan untuk SSH:</p><ul><li>5 kali salah sandi dalam 10 menit → IP diblokir 1 jam, makin lama bila mengulang (maks. 1 minggu)</li>' +
         '<li><b>Tidak pernah diblokir:</b> IP Anda sekarang (<span class="mono">' + esc(d.me_ip || '?') + '</span>), IP yang login SSH berhasil dalam 24 jam, dan jaringan privat/VPN</li></ul><p class="muted">Berjalan di latar belakang, sekitar 1 menit. Bisa dimatikan lagi.</p>', 'Pasang fail2ban', false];
       case 'fail2ban_disable': return ['Matikan fail2ban?', '<p>IP yang menebak sandi SSH tidak lagi diblokir otomatis.</p>', 'Matikan'];
@@ -155,11 +156,19 @@
 
     // Grafik serangan per jam
     const mx = Math.max(1, ...ssh.hours);
-    $('#sshSum').textContent = fmtNum(ssh.fails) + ' percobaan · ' + (d.fail2ban.active ? 'fail2ban aktif' + (isNum(d.fail2ban.banned) ? ' · ' + d.fail2ban.banned + ' IP diblokir' : '') : 'fail2ban tidak aktif');
+    const nBlk = (d.blocked || []).length + ((d.fail2ban || {}).ips || []).length;
+    $('#sshSum').innerHTML = fmtNum(ssh.fails) + ' percobaan · ' + (d.fail2ban.active ? 'fail2ban aktif' : 'fail2ban tidak aktif') +
+      ' · <a href="#blkPanel">' + nBlk + ' IP diblokir ↓</a>';
     $('#sshBars').innerHTML = ssh.hours.map((n, i) => '<div class="vg-bar" title="' + (23 - i ? (23 - i) + ' jam lalu' : 'jam ini') + ': ' + fmtNum(n) + ' percobaan"><i style="height:' + Math.max(n ? 3 : 0, n / mx * 100) + '%"></i></div>').join('');
     const blockedSet = new Set((d.blocked || []).map(x => x.ip));
-    const list = (arr, key) => arr.length ? arr.map(x => '<div class="vg-row' + (key === 'ip' ? ' has-act' : '') + '"><span class="' + (key === 'ip' ? 'mono' : '') + '">' + esc(x[key]) + '</span><span class="vg-meter"><i style="width:' + (x.n / arr[0].n * 100) + '%"></i></span><b class="num">' + fmtNum(x.n) + '</b>' +
-      (key === 'ip' ? (blockedSet.has(x.ip) ? '<span class="tag ok">diblokir</span>' : btn('Blokir', { action: 'block_ip', ip: x.ip }, 'ghost')) : '') + '</div>').join('') : '<div class="empty">Tidak ada</div>';
+    const f2bSet = new Set((d.fail2ban || {}).ips || []);
+    const ipAct = ip => blockedSet.has(ip) ? '<span class="vg-blk"><span class="tag ok">diblokir</span>' + btn('Buka', { action: 'unblock_ip', ip }, 'ghost') + '</span>'
+      : f2bSet.has(ip) ? '<span class="vg-blk"><span class="tag ok" title="Diblokir otomatis oleh fail2ban">fail2ban</span>' + btn('Buka', { action: 'unban_f2b', ip }, 'ghost') + '</span>'
+      : btn('Blokir', { action: 'block_ip', ip }, 'ghost');
+    const list = (arr, key) => arr.length ? arr.map(x => key === 'ip'
+      ? '<div class="vg-iprow"><span class="mono" title="' + esc(x.ip) + '">' + esc(x.ip) + '</span><b class="num">' + fmtNum(x.n) + '</b>' + ipAct(x.ip) +
+        '<span class="vg-meter"><i style="width:' + (x.n / arr[0].n * 100) + '%"></i></span></div>'
+      : '<div class="vg-row"><span>' + esc(x[key]) + '</span><span class="vg-meter"><i style="width:' + (x.n / arr[0].n * 100) + '%"></i></span><b class="num">' + fmtNum(x.n) + '</b></div>').join('') : '<div class="empty">Tidak ada</div>';
     $('#topIps').innerHTML = list(ssh.top_ips.slice(0, 6), 'ip');
     $('#topUsers').innerHTML = list(ssh.top_users.slice(0, 6), 'user');
 
@@ -205,10 +214,13 @@
     }).join('') || '<tr><td colspan="6" class="empty">Tidak terbaca</td></tr>';
     $('#portSum').textContent = nSug ? nSug + ' disarankan ditutup' : (d.firewall.guard ? 'diamati lewat penghitung firewall' : 'penghitung firewall belum aktif');
 
-    // IP diblokir & riwayat
-    const bl = d.blocked || [];
-    $('#blkSum').textContent = bl.length + ' IP' + (d.fail2ban.active ? ' · fail2ban memblokir otomatis' : '');
-    $('#blocked').innerHTML = bl.length ? bl.slice().reverse().map(x => '<div class="vg-kv-r"><span class="mono">' + esc(x.ip) + '</span><span><span class="muted sm">' + fmtTime(x.at) + '</span>' + btn('Buka blokir', { action: 'unblock_ip', ip: x.ip }, 'ghost') + '</span></div>').join('') : '<div class="empty">Belum ada IP yang diblokir manual</div>';
+    // IP diblokir (manual + fail2ban) & riwayat
+    const bl = d.blocked || [], fb = (d.fail2ban || {}).ips || [];
+    $('#blkSum').textContent = bl.length + ' manual · ' + (d.fail2ban.active ? fb.length + ' oleh fail2ban' : 'fail2ban tidak aktif');
+    $('#blocked').innerHTML = (bl.length || fb.length) ?
+      bl.slice().reverse().map(x => '<div class="vg-kv-r"><span class="mono vg-ipfull">' + esc(x.ip) + '</span><span><span class="tag">manual</span><span class="muted sm">' + fmtTime(x.at) + '</span>' + btn('Buka blokir', { action: 'unblock_ip', ip: x.ip }, 'ghost') + '</span></div>').join('') +
+      fb.map(ip => '<div class="vg-kv-r"><span class="mono vg-ipfull">' + esc(ip) + '</span><span><span class="tag ok" title="Diblokir otomatis, lepas sendiri setelah lama blokir habis">fail2ban</span>' + btn('Buka blokir', { action: 'unban_f2b', ip }, 'ghost') + '</span></div>').join('')
+      : '<div class="empty">Belum ada IP yang diblokir</div>';
     $('#meIp').innerHTML = 'IP Anda: <span class="mono">' + esc(d.me_ip || '?') + '</span> (dilindungi)';
     const hs = d.history || [];
     $('#history').innerHTML = hs.length ? hs.slice(0, 12).map(h => '<div class="vg-kv-r"><span><b>' + esc(h.action) + '</b> <span class="muted sm">' + esc(h.detail) + '</span></span><span><span class="tag ' + (h.ok ? 'ok' : 'crit') + '">' + (h.ok ? 'berhasil' : 'gagal') + '</span><span class="muted sm">' + fmtTime(h.ts) + ' · ' + esc(h.user) + '</span></span></div>').join('') : '<div class="empty">Belum ada tindakan</div>';

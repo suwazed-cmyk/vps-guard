@@ -183,6 +183,14 @@ class Actions:
             raise ActionError("fail2ban menolak pengaturan baru; dikembalikan seperti semula.")
         return "Aturan fail2ban diperbarui."
 
+    @staticmethod
+    def fail2ban_unban(ip):
+        ip = norm_ip(ip)
+        code, out = run(["fail2ban-client", "set", "sshd", "unbanip", ip])
+        if code != 0:
+            raise ActionError("fail2ban tidak bisa membuka blokir %s (mungkin sudah tidak diblokir)" % ip)
+        return "Blokir fail2ban untuk %s dibuka." % ip
+
     def fail2ban_disable(self):
         if os.path.exists(JAIL):
             os.remove(JAIL)

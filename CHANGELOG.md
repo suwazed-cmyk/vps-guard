@@ -1,5 +1,11 @@
 # Catatan perubahan
 
+## 0.3.1
+
+- IP penyerang tampil penuh (tidak terpotong).
+- IP yang diblokir langsung punya tombol Buka di daftar IP terbanyak; judul panel serangan memuat tautan ke daftar IP diblokir.
+- Daftar IP diblokir kini memuat blokir manual dan blokir otomatis fail2ban, masing-masing dengan tombol Buka blokir.
+
 ## 0.3.0
 
 - Halaman Pengaturan (ikon roda gigi): aturan fail2ban (batas salah sandi, rentang, lama blokir, kenaikan, maksimum), IP/jaringan tepercaya, port yang selalu wajib terbuka, lama pengamatan dan batas lalu lintas nyata untuk saran port, ambang peringatan (serangan SSH, disk, RAM), interval pengumpulan dan cek apt.

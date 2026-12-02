@@ -38,6 +38,16 @@ html,body{min-width:0}
 .vg-kv-r:first-child{border-top:0}
 .vg-kv-r>span:last-child{text-align:right;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px}
 
+/* daftar IP penyerang: IP penuh, jumlah, tindakan; batang di bawahnya */
+.vg-iprow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:6px 0;font-size:13px;border-top:1px solid var(--border)}
+.vg-iprow:first-child{border-top:0}
+.vg-iprow>.mono{overflow-wrap:anywhere;white-space:normal}
+.vg-iprow>.vg-meter{grid-column:1/-1;width:100%;height:4px}
+.vg-iprow .btn.sm{min-height:28px;padding:0 9px;font-size:12px}
+.vg-blk{display:inline-flex;align-items:center;gap:6px}
+.vg-ipfull{overflow-wrap:anywhere}
+#blkPanel{scroll-margin-top:calc(var(--tb-h) + 12px)}
+
 /* tindakan */
 .vg-chk-a{margin-left:auto;flex:none;align-self:center}
 .vg-chk{align-items:flex-start}
