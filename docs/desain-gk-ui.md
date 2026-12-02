@@ -28,3 +28,5 @@ Implementasi rujukan: `static/` di repo VPS Guard (`gk-ui.css`, `theme.js`, `ind
 14. Contoh data di kode, demo, dan tangkapan layar memakai data umum (IP dokumentasi 192.0.2.x, 198.51.100.x, 203.0.113.x), **bukan data pengguna**.
 15. **Bahasa**: setiap aplikasi punya pilihan bahasa di header, hanya **English** dan **Bahasa Indonesia**, **bawaan English**, diingat di browser. Halaman login: pilihan di pojok kanan atas. **Setup wizard panel**: bahasa tetap menjadi langkah pertama di dalam wizard (bukan pilihan di header).
 16. Logika skala ada di `theme.js`: lebar diukur **tanpa zoom** dan dipantau lewat elemen `position:fixed` selebar layar (versi lama membuat halaman terus mengecil di Chrome terbaru).
+17. **"Perlu diperhatikan"** tanpa tombol di tiap baris: baris yang punya tindakan bisa diklik (tanda › di kanan, sorot saat hover) dan membuka pop-up berisi masalah, penjelasan, dan **satu** tombol tindakan. Baris tanpa tindakan hanya informasi.
+18. **NOC Monitor tanpa kotak cari di header** (permintaan pemilik); pencarian cukup di tempat yang membutuhkannya (mis. tabel interface router).

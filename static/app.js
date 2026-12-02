@@ -189,9 +189,9 @@
       $('#rsOk').focus();
     });
   }
-  async function act(a) {
+  async function act(a, pre) {
     const [t, h, y, danger] = describe(a);
-    if (!await confirmDlg(t, h, y, danger)) return false;
+    if (!await confirmDlg(t, (pre || '') + h, y, danger)) return false;
     try {
       const r = await api('api/action', a);
       const bg = !!r.background;
@@ -205,6 +205,18 @@
       return false;
     }
   }
+  // Klik baris "Perlu diperhatikan": pop-up berisi masalahnya lalu penjelasan tindakan
+  function openCheck(i) {
+    const c = ((S.data || {}).checks || [])[i]; if (!c || !c.action) return;
+    const l = lvl(c.level), det = tx(c.detail), hint = tx(c.hint);
+    act(c.action, '<div class="vg-cf-issue"><p><span class="tag ' + l[0] + '">' + l[1] + '</span> <b>' + esc(tx(c.title)) + '</b></p>' +
+      (det ? '<p class="muted">' + esc(det) + '</p>' : '') + (hint ? '<p class="vg-hint">' + esc(hint) + '</p>' : '') + '</div>');
+  }
+  $('#checks').addEventListener('click', e => { const r = e.target.closest('[data-ci]'); if (r) openCheck(+r.dataset.ci); });
+  $('#checks').addEventListener('keydown', e => {
+    const r = e.target.closest('[data-ci]');
+    if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCheck(+r.dataset.ci); }
+  });
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -252,12 +264,13 @@
 
     // Pemeriksaan
     $('#chkSum').textContent = crit + warn ? (crit ? crit + T(' critical · ', ' kritis · ') : '') + warn + T(' to check', ' perlu diperiksa') : T('no urgent issues', 'tidak ada masalah mendesak');
-    $('#checks').innerHTML = d.checks.map(c => {
-      const l = lvl(c.level), det = tx(c.detail), hint = tx(c.hint);
-      return '<div class="vg-chk ' + c.level + '"><span class="tag ' + l[0] + '">' + l[1] + '</span><div class="vg-chk-b"><b>' + esc(tx(c.title)) + '</b>' +
+    // Baris yang punya tindakan cukup diklik → pop-up (masalah + penjelasan tindakan) dengan satu tombol.
+    const chev = '<svg class="vg-chk-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    $('#checks').innerHTML = d.checks.map((c, i) => {
+      const l = lvl(c.level), det = tx(c.detail), hint = tx(c.hint), link = c.action && !(d.job && d.job.running);
+      return '<div class="vg-chk ' + c.level + (link ? ' is-link" role="button" tabindex="0" data-ci="' + i + '"' : '"') + '><span class="tag ' + l[0] + '">' + l[1] + '</span><div class="vg-chk-b"><b>' + esc(tx(c.title)) + '</b>' +
         (det ? '<div class="muted">' + esc(det) + '</div>' : '') +
-        (hint ? '<div class="vg-hint">' + esc(hint) + '</div>' : '') + '</div>' +
-        (c.action && !(d.job && d.job.running) ? '<div class="vg-chk-a">' + btn(actLabel(c.action.action), c.action, c.level === 'crit' ? 'danger' : 'primary') + '</div>' : '') + '</div>';
+        (hint && !link ? '<div class="vg-hint">' + esc(hint) + '</div>' : '') + '</div>' + (link ? chev : '') + '</div>';
     }).join('');
 
     // Grafik serangan per jam

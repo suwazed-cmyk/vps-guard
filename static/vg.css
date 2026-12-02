@@ -10,6 +10,14 @@
 .vg-chk-b b{font-weight:600}
 .vg-chk-b .muted{font-size:12.5px;overflow-wrap:anywhere}
 .vg-chk-a{flex:none;align-self:center}
+.vg-chk.is-link{cursor:pointer;margin:0 -10px;padding-left:10px;padding-right:10px;border-radius:var(--radius-sm)}
+.vg-chk.is-link:first-child{padding-top:11px;margin-top:-9px}
+.vg-chk.is-link:hover,.vg-chk.is-link:focus-visible{background:var(--surface-2);outline:none}
+.vg-chk.is-link:hover+.vg-chk,.vg-chk.is-link:focus-visible+.vg-chk{border-top-color:transparent}
+.vg-chk-go{flex:none;align-self:center;width:18px;height:18px;color:var(--faint)}
+.vg-chk.is-link:hover .vg-chk-go{color:var(--primary)}
+.vg-cf-issue{padding:10px 12px;margin:6px 0 12px;border-radius:var(--radius-sm);background:var(--surface-2)}
+.vg-cf-issue p{margin:4px 0}
 .vg-hint{font-size:12.5px;color:var(--text-2)}
 .vg-hint::before{content:"→ ";color:var(--faint)}
 

@@ -1,5 +1,9 @@
 # Catatan perubahan
 
+## 0.5.3
+
+- "Perlu diperhatikan" lebih sederhana: tidak ada lagi tombol di setiap baris. Baris yang punya tindakan cukup diklik (ada tanda ›); pop-up menampilkan masalahnya, penjelasan tindakan, dan satu tombol untuk menjalankannya.
+
 ## 0.5.2
 
 - Proses latar belakang (pasang fail2ban, pembaruan keamanan) kini hanya menampilkan bilah progres selama berjalan, tanpa log di halaman.
