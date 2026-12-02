@@ -1,0 +1,28 @@
+# Sistem desain gk-ui (semua aplikasi Gerbangku)
+
+Acuan tampilan untuk panel Gerbangku, NOC Monitor, VPS Guard, dan ACS-Pro. **ACS TR-069 tidak memakai ini**: tetap tampilan asli GenieACS.
+
+Implementasi rujukan: `static/` di repo VPS Guard (`gk-ui.css`, `theme.js`, `index.html`, `app.js`, `vg.css`).
+
+## Berkas bersama
+
+- `gk-ui.css`: disalin **sama persis** ke setiap aplikasi. Gaya khusus aplikasi ditaruh di berkas lain (mis. `vg.css`), memakai token warna dari gk-ui (`--bg`, `--surface`, `--border`, `--text`, `--muted`, `--primary`, `--ok`, `--warn`, `--bad`, `--nav`, dst.).
+- `theme.js`: dimuat di `<head>`. Mengatur tema terang/gelap dan **memperkecil halaman pas selebar layar** bila jendela < 1280 px (`zoom`). Kunci localStorage tema boleh berbeda per aplikasi.
+- `<meta name="viewport" content="width=1280">`.
+
+## Aturan (diputuskan pemilik, Desember 2026)
+
+1. **Desktop di semua layar.** Tata letak 1280 px; layar lebih sempit diperkecil otomatis. Tidak boleh ada scroll ke samping. `html{overflow-y:scroll}` agar skala sama di halaman pendek dan panjang.
+2. **Sidebar biru tua, terkunci di kiri** (`position:fixed`), lebar tetap 236 px, menu berkelompok dengan label kapital kecil. **Tanpa angka/lencana di menu.** Nama menu panjang turun ke 2 baris lalu "…"; nama lengkap di `title`.
+3. **Setiap menu sidebar = halaman sendiri** (rute hash `#/nama`), bukan gulir ke bagian. **Dasbor** berisi KPI, "Perlu diperhatikan", dan kartu ringkasan dari setiap halaman (klik → halaman itu).
+4. **Header (gaya panel Gerbangku)**: tombol ☰ (sembunyikan sidebar, diingat), kotak cari, tombol muat ulang, tombol tema, tombol pengguna ▾ (Kembali ke panel · Pengaturan · Keluar).
+5. **Pencarian sesuai halaman**: menyaring isi halaman aktif (baris tabel/kartu), placeholder berbeda per halaman, plus hasil "buka menu"; pintasan `/`, panah, Enter, Esc. Saringan dikosongkan saat pindah halaman dan tetap berlaku saat data diperbarui.
+6. **Baris judul di bawah header**: ikon rumah › **nama menu** (20 px tebal). Kanan: tombol aksi utama **hanya bila relevan** untuk halaman itu. Status "Diperbarui" **hanya di Dasbor**.
+7. **Tidak ada judul/penjelasan halaman lagi** di bawah baris judul. Kartu boleh punya judul + subjudul.
+8. **Pengaturan adalah halaman**, bukan pop-up. Tombol Simpan di bilah bawah yang menempel (sticky).
+9. **Pop-up hanya untuk konfirmasi dan hasil.** Setiap tombol yang mengubah sesuatu: pop-up konfirmasi → pop-up hasil (berhasil / gagal / sedang berjalan). Proses panjang: pop-up "sedang berjalan", lalu pop-up hasil akhir saat selesai. Toast hanya untuk info ringan.
+10. **Lebar konten sama** di semua halaman.
+11. **Komponen gaya ACS-Pro**: label bagian kapital kecil (`.gk-sec`), kartu KPI dengan titik warna + label kapital + angka monospace (`.kpis/.kpi`), kartu (`.panel`, `.panel-head` judul + `p` subjudul), tabel (`.itable`), lencana (`.tag ok|warn|crit|info`), tombol (`.btn primary|ghost|danger|sm`), sakelar (`.gk-switch`).
+12. **Header tetap bersih** (latar terang); warna merek dibawa sidebar.
+13. **Copyright**: "© 2026 suwazed" di bawah sidebar (dengan versi) dan footer. Wajib tampil (lisensi).
+14. Contoh data di kode, demo, dan tangkapan layar memakai data umum (IP dokumentasi 192.0.2.x, 198.51.100.x, 203.0.113.x), **bukan data pengguna**.
