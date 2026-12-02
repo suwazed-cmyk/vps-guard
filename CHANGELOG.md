@@ -1,5 +1,9 @@
 # Catatan perubahan
 
+## 0.5.4
+
+- Dasbor hanya meringkas: baris "Perlu diperhatikan" tidak lagi menjalankan tindakan. Klik baris → halaman terkait terbuka (Port, SSH, Layanan & sistem) dan bagian/baris yang dimaksud disorot; tindakannya dilakukan di sana.
+
 ## 0.5.3
 
 - "Perlu diperhatikan" lebih sederhana: tidak ada lagi tombol di setiap baris. Baris yang punya tindakan cukup diklik (ada tanda ›); pop-up menampilkan masalahnya, penjelasan tindakan, dan satu tombol untuk menjalankannya.

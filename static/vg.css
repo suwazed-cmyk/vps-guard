@@ -16,8 +16,10 @@
 .vg-chk.is-link:hover+.vg-chk,.vg-chk.is-link:focus-visible+.vg-chk{border-top-color:transparent}
 .vg-chk-go{flex:none;align-self:center;width:18px;height:18px;color:var(--faint)}
 .vg-chk.is-link:hover .vg-chk-go{color:var(--primary)}
-.vg-cf-issue{padding:10px 12px;margin:6px 0 12px;border-radius:var(--radius-sm);background:var(--surface-2)}
-.vg-cf-issue p{margin:4px 0}
+/* bagian tujuan dari dasbor disorot sebentar */
+.vg-flash{animation:vg-flash 2.2s ease-out}
+tr.vg-flash td{animation:vg-flash 2.2s ease-out}
+@keyframes vg-flash{0%,35%{box-shadow:0 0 0 3px var(--primary-100);background-color:var(--primary-50)}100%{box-shadow:0 0 0 0 transparent}}
 .vg-hint{font-size:12.5px;color:var(--text-2)}
 .vg-hint::before{content:"→ ";color:var(--faint)}
 

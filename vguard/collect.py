@@ -378,8 +378,13 @@ def checks(s, cfg=None):
     warn_mem = cfg.get("warn_mem", 90)
     out = []
 
-    def add(level, title, detail="", hint="", action=None):
-        out.append({"level": level, "title": title, "detail": detail or "", "hint": hint or "", "action": action})
+    # Dasbor hanya meringkas: tiap item menunjuk halaman tempat tindakannya ("page") dan bagian
+    # yang disorot di sana ("focus"). Tombol tindakan hanya ada di halaman itu.
+    at = {"page": "ssh", "focus": "sshd"}
+
+    def add(level, title, detail="", hint="", action=None, focus=None):
+        out.append({"level": level, "title": title, "detail": detail or "", "hint": hint or "", "action": action,
+                    "page": at["page"], "focus": focus or at["focus"]})
 
     def banned():
         return f2b["banned"] if f2b["banned"] is not None else "?"
@@ -424,6 +429,7 @@ def checks(s, cfg=None):
         add("warn", L("No SSH key for root", "Tidak ada kunci SSH root"),
             L("root's authorized_keys is empty.", "authorized_keys root kosong."))
 
+    at.update(page="port", focus="ports")
     for p in s["ports"]:
         sg = p.get("suggest") or {}
         name = "Port %s/%s (%s)" % (p["port"], p["proto"].upper(), p["proc"] or "?")
@@ -432,10 +438,11 @@ def checks(s, cfg=None):
             add("crit", L(name + " is open to the internet", name + " terbuka ke internet"),
                 L(pick(p["note"], "en") + ".", pick(p["note"], "id") + "."),
                 L("This service should not be reachable from the internet. Close it to the internet.",
-                  "Layanan ini tidak seharusnya terbuka ke internet. Tutup dari internet."), act)
+                  "Layanan ini tidak seharusnya terbuka ke internet. Tutup dari internet."), act,
+                "port:%s:%s" % (p["proto"], p["port"]))
         elif sg.get("code") in ("suggest_close", "unused"):
             add("warn", L(name + " should be closed to the internet", name + " sebaiknya ditutup dari internet"),
-                sg["text"], "", act)
+                sg["text"], "", act, "port:%s:%s" % (p["proto"], p["port"]))
     watching = [p for p in s["ports"] if (p.get("suggest") or {}).get("code") == "watching"]
     if watching:
         add("info", L("%d open port%s under observation" % (len(watching), "" if len(watching) == 1 else "s"),
@@ -450,6 +457,7 @@ def checks(s, cfg=None):
               "Port yang tidak diblokir aturan khusus bisa diakses dari internet. "
               "Firewall provider VPS tidak terlihat dari sini."))
 
+    at.update(page="server", focus="services")
     bad = [x for x in s["services"] if x["active"] != "active" and x["unit"] != "vps-guard"]
     for x in bad:
         lvl = "crit" if x["unit"] in CORE or x["active"] == "failed" else "warn"
@@ -458,6 +466,7 @@ def checks(s, cfg=None):
                    "Layanan %s %s" % (pick(x["label"], "id"), "gagal" if failed else "tidak aktif")),
             "%s: %s" % (x["unit"], x["active"] or "?"), "journalctl -u %s -n 50" % x["unit"])
 
+    at.update(page="server", focus="system")
     u = s["updates"]
     if u.get("security"):
         add("warn", L("%d pending security update%s" % (u["security"], "" if u["security"] == 1 else "s"),
@@ -477,11 +486,13 @@ def checks(s, cfg=None):
     if sy["mem_total"] and sy["mem_used"] * 100 / sy["mem_total"] >= warn_mem:
         pm = sy["mem_used"] * 100 / sy["mem_total"]
         add("warn", L("RAM %d%% used" % pm, "RAM terpakai %d%%" % pm))
+    at.update(page="ssh", focus="logins")
     new = [x for x in ssh["logins"] if x.get("new")]
     if new:
         add("warn", L("SSH login from a new IP", "Login SSH dari IP baru"), ", ".join(sorted({x["ip"] for x in new})),
             L("Make sure that login was really you.", "Pastikan login itu memang Anda."))
     if not out or all(x["level"] in ("ok", "info") for x in out):
+        at.update(page="", focus="")
         add("ok", L("No urgent issues", "Tidak ada masalah mendesak"))
     order = {"crit": 0, "warn": 1, "info": 2, "ok": 3}
     out.sort(key=lambda x: order[x["level"]])

@@ -189,9 +189,9 @@
       $('#rsOk').focus();
     });
   }
-  async function act(a, pre) {
+  async function act(a) {
     const [t, h, y, danger] = describe(a);
-    if (!await confirmDlg(t, (pre || '') + h, y, danger)) return false;
+    if (!await confirmDlg(t, h, y, danger)) return false;
     try {
       const r = await api('api/action', a);
       const bg = !!r.background;
@@ -206,11 +206,25 @@
     }
   }
   // Klik baris "Perlu diperhatikan": pop-up berisi masalahnya lalu penjelasan tindakan
+  // Dasbor hanya mengarahkan: klik baris → halaman terkait, bagian yang dimaksud disorot
+  const FOCUS = { sshd: '#sshConf', logins: '#logins', ports: '#ports', services: '#services', system: '#system' };
   function openCheck(i) {
-    const c = ((S.data || {}).checks || [])[i]; if (!c || !c.action) return;
-    const l = lvl(c.level), det = tx(c.detail), hint = tx(c.hint);
-    act(c.action, '<div class="vg-cf-issue"><p><span class="tag ' + l[0] + '">' + l[1] + '</span> <b>' + esc(tx(c.title)) + '</b></p>' +
-      (det ? '<p class="muted">' + esc(det) + '</p>' : '') + (hint ? '<p class="vg-hint">' + esc(hint) + '</p>' : '') + '</div>');
+    const c = ((S.data || {}).checks || [])[i]; if (!c || !c.page) return;
+    S.focus = c.focus || '';
+    if (curPage() === c.page) focusItem(); else location.hash = '#/' + c.page;
+  }
+  function focusItem() {
+    const f = S.focus; S.focus = '';
+    if (!f) return;
+    let el = null;
+    if (f.startsWith('port:')) el = document.querySelector('#ports tr[data-key="' + f.slice(5) + '"]');
+    if (!el && FOCUS[f.split(':')[0]]) el = document.querySelector(FOCUS[f.split(':')[0]]);
+    if (!el) return;
+    const box = el.tagName === 'TR' ? el : (el.closest('.panel') || el);
+    setTimeout(() => {
+      box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      box.classList.remove('vg-flash'); void box.offsetWidth; box.classList.add('vg-flash');
+    }, 60);
   }
   $('#checks').addEventListener('click', e => { const r = e.target.closest('[data-ci]'); if (r) openCheck(+r.dataset.ci); });
   $('#checks').addEventListener('keydown', e => {
@@ -267,10 +281,10 @@
     // Baris yang punya tindakan cukup diklik → pop-up (masalah + penjelasan tindakan) dengan satu tombol.
     const chev = '<svg class="vg-chk-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     $('#checks').innerHTML = d.checks.map((c, i) => {
-      const l = lvl(c.level), det = tx(c.detail), hint = tx(c.hint), link = c.action && !(d.job && d.job.running);
+      const l = lvl(c.level), det = tx(c.detail), hint = tx(c.hint), link = !!c.page;
       return '<div class="vg-chk ' + c.level + (link ? ' is-link" role="button" tabindex="0" data-ci="' + i + '"' : '"') + '><span class="tag ' + l[0] + '">' + l[1] + '</span><div class="vg-chk-b"><b>' + esc(tx(c.title)) + '</b>' +
         (det ? '<div class="muted">' + esc(det) + '</div>' : '') +
-        (hint && !link ? '<div class="vg-hint">' + esc(hint) + '</div>' : '') + '</div>' + (link ? chev : '') + '</div>';
+        (hint ? '<div class="vg-hint">' + esc(hint) + '</div>' : '') + '</div>' + (link ? chev : '') + '</div>';
     }).join('');
 
     // Grafik serangan per jam
@@ -334,7 +348,7 @@
         else if (sg.code !== 'essential' && (sg.close || p.status === 'crit')) { action = btn(T('Close', 'Tutup'), { action: 'close_port', port: p.port, proto: p.proto }, sg.close ? 'primary' : 'ghost'); nSug += sg.close ? 1 : 0; }
         else if (sg.code !== 'essential') action = btn(T('Close', 'Tutup'), { action: 'close_port', port: p.port, proto: p.proto }, 'ghost');
       } else if (p.status !== 'ok') note = '<span class="tag ' + p.status + '">' + (p.status === 'crit' ? T('CRITICAL', 'KRITIS') : T('CHECK', 'PERIKSA')) + '</span> ' + note;
-      return '<tr class="' + (p.status !== 'ok' ? 'vg-row-' + p.status : '') + '"><td class="num"><b>' + p.port + '</b> <span class="muted sm">' + p.proto.toUpperCase() + '</span></td><td>' + esc(p.proc || '—') + '</td><td class="mono sm">' + esc(p.addr) + '</td>' +
+      return '<tr data-key="' + p.proto + ':' + p.port + '" class="' + (p.status !== 'ok' ? 'vg-row-' + p.status : '') + '"><td class="num"><b>' + p.port + '</b> <span class="muted sm">' + p.proto.toUpperCase() + '</span></td><td>' + esc(p.proc || '—') + '</td><td class="mono sm">' + esc(p.addr) + '</td>' +
         '<td><span class="tag ' + cls + '">' + a[1] + '</span></td><td class="vg-sg">' + note + '</td><td class="r">' + action + '</td></tr>';
     }).join('') || '<tr><td colspan="6" class="empty">' + T('Could not be read', 'Tidak terbaca') + '</td></tr>';
     $('#portSum').textContent = nSug ? nSug + T(' suggested to close', ' disarankan ditutup') : (d.firewall.guard ? T('observed via firewall counters', 'diamati lewat penghitung firewall') : T('firewall counters not active yet', 'penghitung firewall belum aktif'));
@@ -572,6 +586,7 @@
     pageTitle();
     if (p === 'pengaturan') { if (!S.setRendered) renderSettings(); } else S.setRendered = false;
     window.scrollTo(0, 0);
+    focusItem();
   }
   window.addEventListener('hashchange', route);
   $('#setDefaults').addEventListener('click', async () => {
