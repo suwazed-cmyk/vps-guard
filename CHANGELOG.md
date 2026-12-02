@@ -1,5 +1,13 @@
 # Catatan perubahan
 
+## 0.4.0
+
+- Tampilan baru (sistem desain bersama gk-ui, gaya ACS-Pro): sidebar biru tua, header dengan pencarian, baris judul halaman; terkunci desktop 1280 px dan diperkecil otomatis pas layar, tanpa scroll ke samping.
+- Setiap menu punya halaman sendiri; Dasbor berisi ringkasan dari semua halaman.
+- Pencarian menyaring isi halaman yang sedang dibuka (pintasan /).
+- Sakelar aktifkan/nonaktifkan fail2ban; Pengaturan menjadi halaman, bukan pop-up.
+- Semua tindakan memakai pop-up konfirmasi dan pop-up hasil (berhasil/gagal).
+
 ## 0.3.2
 
 - Proses latar belakang (pembaruan keamanan, pasang fail2ban) tetap terlihat dan tidak bisa dijalankan dobel walaupun VPS Guard di-restart atau diperbarui.

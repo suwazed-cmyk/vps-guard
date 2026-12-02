@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+import shutil
 import threading
 import time
 
@@ -87,6 +88,7 @@ def sshd_config():
 def fail2ban():
     code, out = run(["systemctl", "is-active", "fail2ban"])
     active = out.strip() == "active"
+    installed = bool(shutil.which("fail2ban-client")) or os.path.exists("/usr/bin/fail2ban-client")
     banned, ips = None, []
     if active:
         c2, o2 = run(["fail2ban-client", "status", "sshd"])
@@ -95,7 +97,8 @@ def fail2ban():
         m = re.search(r"Banned IP list:\s*(.*)", o2)
         if m:
             ips = [x for x in m.group(1).split() if re.fullmatch(r"[0-9a-fA-F:.]+", x)][:500]
-    return {"active": active, "banned": banned, "ips": ips}
+    return {"active": active, "installed": installed or active, "banned": banned, "ips": ips,
+            "jail": os.path.exists("/etc/fail2ban/jail.d/vps-guard.local")}
 
 
 # ---------------------------------------------------------------- Port & firewall
@@ -352,10 +355,10 @@ def checks(s, cfg=None):
     elif pw and root and not f2b["active"]:
         add("crit", "Root bisa login dengan sandi tanpa pelindung",
             "%s percobaan sandi gagal dalam 24 jam dari %s IP, dan fail2ban tidak aktif." % (_n(ssh["fails"]), _n(ssh["unique_ips"])),
-            "Pasang fail2ban, atau matikan login sandi setelah kunci SSH siap.", {"action": "fail2ban_install"})
+            "Pasang fail2ban, atau matikan login sandi setelah kunci SSH siap.", {"action": "fail2ban_enable" if f2b.get("installed") else "fail2ban_install"})
     elif pw and not f2b["active"]:
         add("warn", "Login SSH dengan sandi aktif tanpa fail2ban", "IP yang menebak sandi tidak diblokir otomatis.",
-            "Pasang fail2ban.", {"action": "fail2ban_install"})
+            "Pasang fail2ban.", {"action": "fail2ban_enable" if f2b.get("installed") else "fail2ban_install"})
     elif pw and ssh["fails"] > warn_fails:
         add("warn", "Serangan SSH tinggi walau fail2ban aktif",
             "%s percobaan gagal dalam 24 jam (batas peringatan %s); %s IP sedang diblokir." % (

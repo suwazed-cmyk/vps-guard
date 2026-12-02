@@ -42,7 +42,7 @@ def snapshot():
         "ssh": ssh,
         "sshd": {"ok": True, "ports": [22], "permitrootlogin": "yes", "passwordauthentication": "yes",
                  "pubkeyauthentication": "yes", "root_keys": 1},
-        "fail2ban": {"active": True, "banned": 2, "ips": ["198.51.100.9", "2001:db8:85a3::8a2e:370:7334"]},
+        "fail2ban": {"active": True, "installed": True, "banned": 2, "ips": ["198.51.100.9", "2001:db8:85a3::8a2e:370:7334"]},
         "firewall": {"ok": True, "policy": "ACCEPT", "rules": 4},
         "ports": [
             P("tcp", 22, "0.0.0.0", "sshd", "all", "internet", "ok", "SSH"),

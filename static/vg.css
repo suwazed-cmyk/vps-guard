@@ -1,105 +1,110 @@
-/* VPS Guard — tambahan kecil di atas app.css (gaya NOC Monitor) */
-/* NOC mengunci layout desktop 1280 px; VPS Guard ringan, jadi dibuat responsif untuk HP */
-html,body{min-width:0}
-.grid-2.even>.panel{max-height:none}
-.vg-host{font-size:13px;font-family:var(--mono);margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* VPS Guard — tambahan khusus di atas gk-ui.css (sistem desain bersama) */
 .vg-ok{color:var(--ok)} .vg-warn{color:var(--warn)} .vg-bad{color:var(--bad)}
 
 /* daftar pemeriksaan */
 .vg-checks{display:flex;flex-direction:column}
-.vg-chk{display:flex;gap:12px;align-items:flex-start;padding:11px 2px;border-top:1px solid var(--border)}
-.vg-chk:first-child{border-top:0}
-.vg-chk .tag{min-width:64px;justify-content:center;margin-top:1px}
-.vg-chk-b{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13.5px}
-.vg-chk-b .muted{font-size:13px;overflow-wrap:anywhere}
+.vg-chk{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--surface-2)}
+.vg-chk:first-child{border-top:0;padding-top:2px}
+.vg-chk>.tag{min-width:68px;justify-content:center;margin-top:1px}
+.vg-chk-b{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.vg-chk-b b{font-weight:600}
+.vg-chk-b .muted{font-size:12.5px;overflow-wrap:anywhere}
+.vg-chk-a{flex:none;align-self:center}
 .vg-hint{font-size:12.5px;color:var(--text-2)}
-.vg-hint::before{content:"→ ";color:var(--muted)}
+.vg-hint::before{content:"→ ";color:var(--faint)}
 
 /* grafik batang per jam */
-.vg-bars{display:flex;align-items:flex-end;gap:3px;height:120px;padding:6px 0 0}
-.vg-bar{flex:1;height:100%;display:flex;align-items:flex-end;border-radius:4px;background:var(--surface-2)}
-.vg-bar i{display:block;width:100%;border-radius:4px;background:var(--bad);opacity:.8}
+.vg-bars{display:flex;align-items:flex-end;gap:3px;height:110px}
+.vg-bar{flex:1;height:100%;display:flex;align-items:flex-end;border-radius:3px;background:var(--surface-2)}
+.vg-bar i{display:block;width:100%;border-radius:3px;background:var(--bad-dot);opacity:.8}
 .vg-bar:hover i{opacity:1}
-.vg-axis{display:flex;justify-content:space-between;margin:6px 0 4px}
-.vg-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:12px}
-.vg-sub{font-size:12px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:0 0 6px}
-.vg-row{display:grid;grid-template-columns:minmax(0,1fr) 70px auto;gap:10px;align-items:center;padding:4px 0;font-size:13px}
+.vg-axis{display:flex;justify-content:space-between;margin:6px 0 2px}
+.vg-two{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:22px;margin-top:14px}
+.vg-sub{font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin:0 0 6px}
+.vg-sub-gap{margin-top:16px}
+.vg-row{display:grid;grid-template-columns:minmax(0,1fr) 64px auto;gap:10px;align-items:center;padding:5px 0;font-size:13px}
 .vg-row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vg-row b,.vg-iprow b{font-family:var(--mono);font-weight:600;font-size:12.5px}
 .vg-meter{display:inline-block;height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden;vertical-align:middle}
 .vg-row .vg-meter{width:100%}
-.vg-meter i{display:block;height:100%;background:var(--bad);opacity:.75;border-radius:99px}
+.vg-meter i{display:block;height:100%;background:var(--bad-dot);opacity:.7;border-radius:99px}
 .vg-meter.sm{width:70px;margin-right:8px}
-.vg-meter.sm i{background:var(--primary)}
-.vg-meter.sm.warn i{background:var(--warn)} .vg-meter.sm.bad i{background:var(--bad)}
+.vg-meter.sm i{background:var(--primary);opacity:1}
+.vg-meter.sm.warn i{background:var(--warn-dot)} .vg-meter.sm.bad i{background:var(--bad-dot)}
 
-/* pasangan label-nilai */
-.vg-kv{display:flex;flex-direction:column;margin-top:8px}
-.vg-kv-r{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--border);font-size:13.5px}
-.vg-kv-r:first-child{border-top:0}
-.vg-kv-r>span:last-child{text-align:right;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px}
-
-/* daftar IP penyerang: IP penuh, jumlah, tindakan; batang di bawahnya */
-.vg-iprow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:6px 0;font-size:13px;border-top:1px solid var(--border)}
+/* daftar IP penyerang */
+.vg-iprow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:6px 0;font-size:13px;border-top:1px solid var(--surface-2)}
 .vg-iprow:first-child{border-top:0}
-.vg-iprow>.mono{overflow-wrap:anywhere;white-space:normal}
-.vg-iprow>.vg-meter{grid-column:1/-1;width:100%;height:4px}
-.vg-iprow .btn.sm{min-height:28px;padding:0 9px;font-size:12px}
+.vg-iprow>.mono{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+.vg-iprow>.vg-meter{grid-column:1/-1;width:100%;height:2px;background:transparent}
+.vg-iprow>.vg-meter i{opacity:.45}
+.vg-iprow .btn.sm{min-height:26px;padding:0 8px;font-size:12px}
+.vg-iprow .tag{min-height:18px;font-size:10.5px}
+.panel-head>div:first-child{min-width:0;flex:1}
+.panel-head>.muted.sm{text-align:right;max-width:55%}
 .vg-blk{display:inline-flex;align-items:center;gap:6px}
 .vg-ipfull{overflow-wrap:anywhere}
-#blkPanel{scroll-margin-top:calc(var(--tb-h) + 12px)}
 
-/* tindakan */
-.vg-chk-a{margin-left:auto;flex:none;align-self:center}
-.vg-chk{align-items:flex-start}
-.vg-row.has-act{grid-template-columns:minmax(0,1fr) 60px auto 76px}
-.vg-row .btn.sm,.vg-kv-r .btn.sm{min-height:28px;padding:0 9px;font-size:12px}
-.vg-row .tag{justify-content:center}
-.vg-sg{font-size:13px;max-width:520px}
+/* pasangan label-nilai */
+.vg-kv{display:flex;flex-direction:column}
+.vg-kv-r{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--surface-2);font-size:13px}
+.vg-kv-r:first-child{border-top:0}
+.vg-kv-r>span:last-child{text-align:right;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+
+/* tabel port */
+.vg-sg{font-size:12.5px;max-width:560px;color:var(--text-2)}
 .vg-sg .tag{margin-right:4px}
-.vg-note{margin-top:10px;line-height:1.5}
-.vg-inline{display:flex;gap:8px;margin-top:12px}
-.vg-inline input{flex:1;min-height:34px;padding:0 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);font-family:var(--mono);font-size:13px}
-.vg-job .logs{margin:0;max-height:220px;white-space:pre-wrap}
-.vg-cf p{margin:8px 0;font-size:14px;line-height:1.5}
-.vg-cf ul{margin:8px 0;padding-left:20px;font-size:14px;line-height:1.5}
-#dlgConfirm{max-width:520px}
+.itable tr.vg-row-crit td{background:color-mix(in srgb,var(--bad-dot) 6%,transparent)}
+.itable tr.vg-row-warn td{background:color-mix(in srgb,var(--warn-dot) 7%,transparent)}
+.itable td .pulse{margin-right:7px;vertical-align:middle}
+.vg-note{margin-top:12px;line-height:1.5}
 
-/* pengaturan */
-#dlgSettings{width:min(720px,calc(100vw - 24px));max-width:none;padding:0}
-#dlgSettings form{display:flex;flex-direction:column;max-height:min(86vh,820px)}
-.vg-set-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
-.vg-set-body{overflow:auto;padding:4px 20px 12px}
-.vg-set-foot{padding:12px 20px;border-top:1px solid var(--border);margin:0;display:flex;gap:8px;align-items:center}
-.vg-set-sec{padding:14px 0;border-top:1px solid var(--border)}
-.vg-set-sec:first-child{border-top:0}
-.vg-set-sec h4{margin:0 0 4px;font-size:14px}
-.vg-set-sec>p{margin:0 0 10px;line-height:1.45}
-.vg-set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
-.vg-set-grid label{display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;color:var(--text-2)}
-.vg-set-grid input[type=number],.vg-set-grid textarea{width:100%;min-height:38px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text)}
-.vg-set-grid textarea{font-family:var(--mono);font-size:13px;resize:vertical}
+/* formulir blokir */
+.vg-inline{display:flex;gap:8px;margin-top:12px}
+.vg-inline input{flex:1;font-family:var(--mono);font-size:13px}
+
+/* proses latar belakang & konfirmasi */
+.vg-job .logs{max-height:220px}
+.vg-cf p{margin:8px 0;line-height:1.5}
+.vg-cf ul{margin:8px 0;padding-left:20px;line-height:1.5}
+
+/* halaman pengaturan */
+#viewSettings .panel-head p{line-height:1.45;max-width:720px}
+.vg-set-bar{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;margin:18px -28px -40px;padding:12px 28px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--border)}
+.vg-set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}
+.vg-set-grid label{display:block;margin-bottom:5px}
+.vg-set-grid input[type=number],.vg-set-grid textarea{width:100%}
+.vg-set-grid textarea{font-family:var(--mono);font-size:12.5px;resize:vertical}
 .vg-set-grid .muted.sm{margin-top:3px}
 .vg-set-wide{grid-column:1/-1}
-@media (max-width:560px){.vg-set-grid{grid-template-columns:minmax(0,1fr)}.vg-set-foot{flex-wrap:wrap}}
 
-/* baris tabel bermasalah */
-.itable tr.vg-row-crit td{background:color-mix(in srgb,var(--bad) 7%,transparent)}
-.itable tr.vg-row-warn td{background:color-mix(in srgb,var(--warn) 8%,transparent)}
-.itable td .pulse{display:inline-block;vertical-align:middle;margin-right:6px}
+/* area global (demo/proses) di atas setiap halaman */
+.gk-global{padding-bottom:0}
+.gk-global:not(:has(> :not([hidden]))){display:none}
+.gk-global{padding-top:16px}
+.gk-page{padding-top:16px}
+.gk-global:has(> :not([hidden])) ~ .gk-page{padding-top:0}
 
-@media (max-width:900px){
-  .kpis.hero{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .grid-2.even{grid-template-columns:minmax(0,1fr)}
-  .vg-two{grid-template-columns:1fr}
-  .live{display:none}
-  .wrap{padding:14px 16px 40px}
-}
-@media (max-width:520px){
-  .kpis.hero .kpi{padding:12px 12px 10px;min-height:0}
-  .kpis.hero .kpi .v{font-size:22px}
-  .kpis.hero .kpi .l,.kpis.hero .kpi .s{white-space:normal}
-  .vg-host{display:none}
-  .vg-chk .tag{min-width:56px}
-  .vg-chk{flex-wrap:wrap}
-  .vg-chk-a{margin-left:68px}
-}
+/* dasbor: kartu ringkasan tiap halaman */
+.vg-sum-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.vg-sum{display:flex;flex-direction:column;margin:0;color:inherit;text-decoration:none!important;transition:border-color .12s,box-shadow .12s}
+.vg-sum:hover{border-color:var(--primary-line);box-shadow:0 0 0 3px var(--primary-50)}
+.vg-sum-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.vg-sum-h h2{font-size:14px}
+.vg-sum-go{margin-left:auto;font-size:12px;color:var(--primary);font-weight:600}
+.vg-dot{width:8px;height:8px;border-radius:2px;background:var(--primary);flex:none}
+.vg-dot.ok{background:var(--ok-dot)} .vg-dot.warn{background:var(--warn-dot)} .vg-dot.bad{background:var(--bad-dot)}
+.vg-sum-rows>div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--surface-2);font-size:13px}
+.vg-sum-rows>div:first-child{border-top:0}
+.vg-sum-rows b{font-weight:600;text-align:right;display:inline-flex;gap:6px;align-items:center}
+.vg-sum-foot{margin-top:auto;padding-top:10px}
+.vg-spark{display:flex;align-items:flex-end;gap:2px;height:34px}
+.vg-spark i{flex:1;background:var(--bad-dot);opacity:.55;border-radius:2px 2px 0 0}
+.vg-bars-lg{height:150px}
+.vg-hist-d{max-width:460px;overflow-wrap:anywhere}
+
+/* hasil saringan pencarian */
+.vg-hide{display:none!important}
+
+/* jangkar tidak tertutup bilah atas */
+.gk-sec,.panel{scroll-margin-top:calc(var(--top-h) + 14px)}

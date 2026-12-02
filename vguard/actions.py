@@ -191,6 +191,18 @@ class Actions:
             raise ActionError("fail2ban tidak bisa membuka blokir %s (mungkin sudah tidak diblokir)" % ip)
         return "Blokir fail2ban untuk %s dibuka." % ip
 
+    def fail2ban_enable(self, ssh_ports, ignore, cfg):
+        """Aktifkan lagi fail2ban yang sudah terpasang (tanpa memasang ulang paket)."""
+        if not (os.path.exists("/usr/bin/fail2ban-client") or run(["which", "fail2ban-client"])[0] == 0):
+            raise ActionError("fail2ban belum terpasang. Pakai Pasang & aktifkan.")
+        os.makedirs(os.path.dirname(JAIL), exist_ok=True)
+        _write(JAIL, self.jail_text(ssh_ports, ignore, cfg))
+        run(["systemctl", "enable", "fail2ban"])
+        code, _ = run(["systemctl", "restart", "fail2ban"], timeout=60)
+        if code != 0:
+            raise ActionError("fail2ban gagal dijalankan. Cek: journalctl -u fail2ban -n 50")
+        return "fail2ban diaktifkan untuk SSH."
+
     def fail2ban_disable(self):
         if os.path.exists(JAIL):
             os.remove(JAIL)

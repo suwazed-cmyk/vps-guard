@@ -21,7 +21,7 @@ def _in_net(ip, net):
 
 ACTION_NAMES = {
     "close_port": "Tutup port dari internet", "open_port": "Buka port ke internet", "block_ip": "Blokir IP",
-    "unblock_ip": "Buka blokir IP", "unban_f2b": "Buka blokir fail2ban","fail2ban_install": "Pasang fail2ban", "fail2ban_disable": "Matikan fail2ban",
+    "unblock_ip": "Buka blokir IP", "unban_f2b": "Buka blokir fail2ban","fail2ban_install": "Pasang fail2ban", "fail2ban_enable": "Aktifkan fail2ban", "fail2ban_disable": "Nonaktifkan fail2ban",
     "ssh_password_off": "Matikan login SSH dengan sandi", "ssh_password_on": "Hidupkan login SSH dengan sandi",
     "security_updates": "Pasang pembaruan keamanan", "save_settings": "Ubah pengaturan",
 }
@@ -135,6 +135,9 @@ class App:
             elif name == "fail2ban_install":
                 ignore = {ip} | {x["ip"] for x in snap["ssh"]["logins"]}
                 msg = a.fail2ban_install(snap["sshd"]["ports"] or [22], ignore, cfg)
+            elif name == "fail2ban_enable":
+                ignore = {ip} | {x["ip"] for x in snap["ssh"]["logins"]}
+                msg = a.fail2ban_enable(snap["sshd"]["ports"] or [22], ignore, cfg)
             elif name == "fail2ban_disable":
                 msg = a.fail2ban_disable()
             elif name in ("ssh_password_off", "ssh_password_on"):
