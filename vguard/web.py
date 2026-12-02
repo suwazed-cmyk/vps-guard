@@ -9,10 +9,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import auth, panel
+from .i18n import L, lang_of, pick
 from .util import START_TS, STATIC_DIR, VERSION, log
 
 COOKIE = "vg_session"
 MAX_BODY = 16 * 1024
+
+E_LOGIN = L("Not logged in", "Belum login")
+E_NONE = L("Not found", "Tidak ada")
+E_SERVER = L("Server error", "Kesalahan server")
+E_BIG = L("Too large", "Terlalu besar")
 
 
 class Static:
@@ -94,6 +100,14 @@ def make_handler(app):
             if self.command != "HEAD":
                 self.wfile.write(body)
 
+        def lang(self):
+            """Bahasa pilihan pengguna, dikirim peramban di header X-Lang (bawaan English)."""
+            return lang_of(self.headers.get("X-Lang"))
+
+        def err(self, msg, code):
+            """Galat API dalam bahasa diminta + versi dua bahasa."""
+            self.json({"error": pick(msg, self.lang()), "error_i18n": msg}, code)
+
         def json(self, obj, code=200):
             self.send(code, json.dumps(obj, ensure_ascii=False, separators=(",", ":")), "application/json; charset=utf-8")
 
@@ -148,7 +162,7 @@ def make_handler(app):
                 pass
             except Exception:
                 log.exception("GET %s gagal", self.path)
-                self.json({"error": "Kesalahan server"}, 500)
+                self.err(E_SERVER, 500)
 
         def do_POST(self):
             try:
@@ -157,12 +171,14 @@ def make_handler(app):
                 pass
             except Exception:
                 log.exception("POST %s gagal", self.path)
-                self.json({"error": "Kesalahan server"}, 500)
+                self.err(E_SERVER, 500)
 
         def login_page(self, err=""):
             f = static.get("login.html")
-            html = f["data"].decode().replace("__VERSION__", VERSION).replace(
-                "__ERR__", '<div class="err">%s</div>' % err if err else "")
+            # Pesan galat ditulis dua bahasa; login.js/CSS menampilkan bahasa yang dipilih
+            box = ('<div class="err"><span data-l="en">%s</span><span data-l="id">%s</span></div>'
+                   % (pick(err, "en"), pick(err, "id"))) if err else ""
+            html = f["data"].decode().replace("__VERSION__", VERSION).replace("__ERR__", box)
             self.send(200, html, "text/html; charset=utf-8")
 
         def _get(self):
@@ -181,9 +197,9 @@ def make_handler(app):
             s = self.session()
             if not s:
                 if path.startswith("/api/"):
-                    return self.json({"error": "Belum login"}, 401)
+                    return self.err(E_LOGIN, 401)
                 if panel.link():
-                    return self.send(401, "Buka VPS Guard lewat panel.")
+                    return self.send(401, "Open VPS Guard through the panel. / Buka VPS Guard lewat panel.")
                 return self.redirect("/login")
             if path == "/logout" and not s.get("panel"):
                 app.sessions.drop(self.cookie(COOKIE))
@@ -197,7 +213,7 @@ def make_handler(app):
                     return self.json({"loading": True, "version": VERSION})
                 return self.json(dict(snap, version=VERSION, user=s["user"], panel=bool(s.get("panel")),
                                       demo=app.demo, me_ip=self.ip(), **app.extra()))
-            return self.json({"error": "Tidak ada"}, 404)
+            return self.err(E_NONE, 404)
 
         def _post(self):
             path = urlparse(self.path).path
@@ -205,10 +221,12 @@ def make_handler(app):
                 ip = self.ip()
                 wait = app.limiter.blocked_for(ip)
                 if wait:
-                    return self.login_page("Terlalu banyak percobaan. Coba lagi %d menit lagi." % (wait // 60 + 1))
+                    m = wait // 60 + 1
+                    return self.login_page(L("Too many attempts. Try again in %d minute%s." % (m, "" if m == 1 else "s"),
+                                             "Terlalu banyak percobaan. Coba lagi %d menit lagi." % m))
                 n = int(self.headers.get("Content-Length") or 0)
                 if n > MAX_BODY:
-                    return self.send(413, "Terlalu besar")
+                    return self.send(413, "Too large / Terlalu besar")
                 q = parse_qs(self.rfile.read(n).decode("utf-8", "replace"))
                 user = (q.get("user") or [""])[0]
                 pw = (q.get("pass") or [""])[0]
@@ -224,30 +242,30 @@ def make_handler(app):
                     auth.verify_pw(pw, a["hash"])  # waktu respons sama
                 app.limiter.fail(ip)
                 log.warning("login gagal dari %s", ip)
-                return self.login_page("Nama pengguna atau sandi salah.")
+                return self.login_page(L("Wrong username or password.", "Nama pengguna atau sandi salah."))
             if path in ("/api/refresh", "/api/action"):
                 s = self.session()
                 if not s:
-                    return self.json({"error": "Belum login"}, 401)
+                    return self.err(E_LOGIN, 401)
                 # Anti-CSRF: wajib header khusus + JSON (memaksa preflight CORS dari situs lain)
                 if self.headers.get("X-VG") != "1" or "application/json" not in self.headers.get("Content-Type", ""):
-                    return self.json({"error": "Permintaan ditolak"}, 403)
+                    return self.err(L("Request rejected", "Permintaan ditolak"), 403)
                 n = int(self.headers.get("Content-Length") or 0)
                 if n > MAX_BODY:
-                    return self.json({"error": "Terlalu besar"}, 413)
+                    return self.err(E_BIG, 413)
                 try:
                     body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
                     if not isinstance(body, dict):
                         raise ValueError
                 except ValueError:
-                    return self.json({"error": "JSON tidak valid"}, 400)
+                    return self.err(L("Invalid JSON", "JSON tidak valid"), 400)
                 if path == "/api/refresh":
                     if app.collector:
                         app.collector.kick(bool(body.get("updates")))
                     return self.json({"ok": True})
-                code, res = app.do_action(body, s["user"], self.ip())
+                code, res = app.do_action(body, s["user"], self.ip(), self.lang())
                 return self.json(res, code)
-            return self.json({"error": "Tidak ada"}, 404)
+            return self.err(E_NONE, 404)
 
     return H
 

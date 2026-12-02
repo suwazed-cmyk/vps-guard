@@ -6,7 +6,8 @@ bukan data VPS sungguhan. Data dilewatkan ke fungsi penilaian yang sama dengan m
 import random
 import time
 
-from .collect import checks, parse_ssh
+from .collect import NOTE_LOCAL, NOTE_OPEN, checks, parse_ssh
+from .i18n import L
 from .usage import suggest
 
 
@@ -49,17 +50,17 @@ def snapshot():
             P("tcp", 80, "0.0.0.0", "node", "all", "internet", "ok", "HTTP panel"),
             P("tcp", 443, "0.0.0.0", "node", "all", "internet", "ok", "HTTPS panel"),
             P("udp", 1701, "0.0.0.0", "xl2tpd", "all", "internet", "ok", "L2TP"),
-            P("tcp", 2125, "127.0.0.1", "python3", "local", "local", "ok", "Hanya dari dalam VPS"),
-            P("tcp", 2126, "127.0.0.1", "node", "local", "local", "ok", "Hanya dari dalam VPS"),
-            P("tcp", 2128, "*", "node", "all", "internet", "warn", "Terbuka ke internet, periksa apakah memang perlu"),
-            P("tcp", 2129, "*", "node", "all", "internet", "warn", "Terbuka ke internet, periksa apakah memang perlu"),
+            P("tcp", 2125, "127.0.0.1", "python3", "local", "local", "ok", NOTE_LOCAL),
+            P("tcp", 2126, "127.0.0.1", "node", "local", "local", "ok", NOTE_LOCAL),
+            P("tcp", 2128, "*", "node", "all", "internet", "warn", NOTE_OPEN),
+            P("tcp", 2129, "*", "node", "all", "internet", "warn", NOTE_OPEN),
             P("tcp", 8088, "0.0.0.0", "node", "all", "internet", "ok", "Panel"),
-            P("tcp", 27017, "127.0.0.1", "mongod", "local", "local", "ok", "Hanya dari dalam VPS"),
+            P("tcp", 27017, "127.0.0.1", "mongod", "local", "local", "ok", NOTE_LOCAL),
             P("udp", 51820, "0.0.0.0", "kernel", "all", "internet", "ok", "WireGuard"),
         ],
         "services": [
             {"unit": "ssh", "label": "SSH", "active": "active", "sub": "running"},
-            {"unit": "gerbangku", "label": "Panel Gerbangku", "active": "active", "sub": "running"},
+            {"unit": "gerbangku", "label": L("Gerbangku panel", "Panel Gerbangku"), "active": "active", "sub": "running"},
             {"unit": "xl2tpd", "label": "L2TP", "active": "active", "sub": "running"},
             {"unit": "strongswan-starter", "label": "IPsec", "active": "active", "sub": "running"},
             {"unit": "wg-quick@wg0", "label": "WireGuard", "active": "active", "sub": "exited"},
@@ -67,7 +68,7 @@ def snapshot():
             {"unit": "genieacs-cwmp", "label": "GenieACS CWMP", "active": "active", "sub": "running"},
             {"unit": "genieacs-ui", "label": "GenieACS UI", "active": "active", "sub": "running"},
             {"unit": "mongod", "label": "MongoDB", "active": "active", "sub": "running"},
-            {"unit": "unattended-upgrades", "label": "Pembaruan otomatis", "active": "active", "sub": "running"},
+            {"unit": "unattended-upgrades", "label": L("Automatic updates", "Pembaruan otomatis"), "active": "active", "sub": "running"},
             {"unit": "vps-guard", "label": "VPS Guard", "active": "active", "sub": "running"},
         ],
         "system": {"host": "vps-contoh", "os": "Ubuntu 22.04.5 LTS", "kernel": "5.15.0-100-generic", "cpus": 2,
@@ -95,7 +96,8 @@ def snapshot():
 
 
 def extra():
+    from .app import ACTION_NAMES
     now = int(time.time())
     return {"blocked": [{"ip": "203.0.113.120", "at": now - 7200}], "closed": [], "job": {},
-            "history": [{"ts": now - 7200, "user": "admin", "ip": "192.0.2.10", "action": "Blokir IP",
+            "history": [{"ts": now - 7200, "user": "admin", "ip": "192.0.2.10", "action": ACTION_NAMES["block_ip"],
                          "detail": "203.0.113.120", "ok": True}]}

@@ -8,6 +8,7 @@ import json
 import os
 import time
 
+from .i18n import L, dur, num, pick
 from .util import DATA_DIR, log
 
 KEEP = 7 * 86400
@@ -88,32 +89,37 @@ def suggest(p, u, essential, min_obs=MIN_OBS):
     """Saran untuk satu port yang terbuka ke internet. Mengembalikan dict {code, text, close}.
 
     code: essential | used | suggest_close | unused | watching | closed
+    text: teks dua bahasa {"en", "id"}
     """
     if p.get("closed"):
-        return {"code": "closed", "text": "Ditutup dari internet oleh VPS Guard; VPN/jaringan internal tetap bisa.", "close": False}
+        return {"code": "closed", "close": False,
+                "text": L("Closed to the internet by VPS Guard; VPN/internal network still works.",
+                          "Ditutup dari internet oleh VPS Guard; VPN/jaringan internal tetap bisa.")}
     if essential:
-        return {"code": "essential", "text": "Wajib terbuka: " + essential, "close": False}
+        return {"code": "essential", "close": False,
+                "text": L("Must stay open: " + pick(essential, "en"), "Wajib terbuka: " + pick(essential, "id"))}
     obs_h = u["observed"] / 3600
     if u["pub_act"] > 0:
         return {"code": "used", "close": False,
-                "text": "Ada lalu lintas nyata dari internet (%s paket dalam %s). Jangan ditutup kecuali Anda yakin."
-                        % (_n(u["pub_act"]), _dur(u["observed"]))}
+                "text": L("Real traffic from the internet (%s packets in %s). Don't close it unless you are sure."
+                          % (num(u["pub_act"], "en"), dur(u["observed"], "en")),
+                          "Ada lalu lintas nyata dari internet (%s paket dalam %s). Jangan ditutup kecuali Anda yakin."
+                          % (num(u["pub_act"], "id"), dur(u["observed"], "id")))}
     if u["observed"] < min_obs:
         return {"code": "watching", "close": False,
-                "text": "Masih diamati (%d dari %d jam). Saran muncul setelah cukup data." % (obs_h, min_obs // 3600)}
+                "text": L("Still observing (%d of %d hours). A suggestion appears once there is enough data."
+                          % (obs_h, min_obs // 3600),
+                          "Masih diamati (%d dari %d jam). Saran muncul setelah cukup data." % (obs_h, min_obs // 3600))}
     if u["vpn_new"] > 0 or u["vpn_act"] > 0:
         return {"code": "suggest_close", "close": True,
-                "text": "Disarankan tutup. %s: %s koneksi dari VPN/jaringan internal, 0 lalu lintas nyata dari internet (%s ketukan pemindai)."
-                        % (_dur(u["observed"]).capitalize(), _n(u["vpn_new"]), _n(u["pub_new"]))}
+                "text": L("Suggested: close. Last %s: %s connections from VPN/internal network, 0 real traffic from "
+                          "the internet (%s scanner knocks)."
+                          % (dur(u["observed"], "en"), num(u["vpn_new"], "en"), num(u["pub_new"], "en")),
+                          "Disarankan tutup. %s: %s koneksi dari VPN/jaringan internal, 0 lalu lintas nyata dari "
+                          "internet (%s ketukan pemindai)."
+                          % (dur(u["observed"], "id").capitalize(), num(u["vpn_new"], "id"), num(u["pub_new"], "id")))}
     return {"code": "unused", "close": True,
-            "text": "Tidak dipakai selama %s (0 lalu lintas nyata). Aman ditutup dari internet; layanan di VPS tetap jalan."
-                    % _dur(u["observed"])}
-
-
-def _n(x):
-    return "{:,}".format(int(x)).replace(",", ".")
-
-
-def _dur(sec):
-    d, h = int(sec // 86400), int(sec % 86400 // 3600)
-    return ("%d hari %d jam" % (d, h)) if d else ("%d jam" % h)
+            "text": L("Unused for %s (0 real traffic). Safe to close to the internet; the service keeps running on the VPS."
+                      % dur(u["observed"], "en"),
+                      "Tidak dipakai selama %s (0 lalu lintas nyata). Aman ditutup dari internet; layanan di VPS tetap jalan."
+                      % dur(u["observed"], "id"))}

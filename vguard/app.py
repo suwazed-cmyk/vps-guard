@@ -7,6 +7,7 @@ from . import auth, panel
 from .actions import ActionError, Actions
 from .collect import Collector
 from .firewall import Firewall
+from .i18n import L, join, pick, text_of
 from .settings import Settings, SettingsError, validate
 from .usage import Usage
 from .util import DATA_DIR, log
@@ -20,11 +21,28 @@ def _in_net(ip, net):
         return False
 
 ACTION_NAMES = {
-    "close_port": "Tutup port dari internet", "open_port": "Buka port ke internet", "block_ip": "Blokir IP",
-    "unblock_ip": "Buka blokir IP", "unban_f2b": "Buka blokir fail2ban","fail2ban_install": "Pasang fail2ban", "fail2ban_enable": "Aktifkan fail2ban", "fail2ban_disable": "Nonaktifkan fail2ban",
-    "ssh_password_off": "Matikan login SSH dengan sandi", "ssh_password_on": "Hidupkan login SSH dengan sandi",
-    "security_updates": "Pasang pembaruan keamanan", "save_settings": "Ubah pengaturan",
+    "close_port": L("Close port to the internet", "Tutup port dari internet"),
+    "open_port": L("Open port to the internet", "Buka port ke internet"),
+    "block_ip": L("Block IP", "Blokir IP"),
+    "unblock_ip": L("Unblock IP", "Buka blokir IP"),
+    "unban_f2b": L("Unblock fail2ban", "Buka blokir fail2ban"),
+    "fail2ban_install": L("Install fail2ban", "Pasang fail2ban"),
+    "fail2ban_enable": L("Enable fail2ban", "Aktifkan fail2ban"),
+    "fail2ban_disable": L("Disable fail2ban", "Nonaktifkan fail2ban"),
+    "ssh_password_off": L("Turn off SSH password login", "Matikan login SSH dengan sandi"),
+    "ssh_password_on": L("Turn on SSH password login", "Hidupkan login SSH dengan sandi"),
+    "security_updates": L("Install security updates", "Pasang pembaruan keamanan"),
+    "save_settings": L("Change settings", "Ubah pengaturan"),
 }
+# Tindakan yang berjalan sebagai proses latar belakang
+BACKGROUND = ("fail2ban_install", "security_updates")
+
+
+def _res(code, lang, msg=None, err=None, **kw):
+    """Respons tindakan: teks dalam bahasa diminta + versi dua bahasa (bila header X-Lang hilang di proksi)."""
+    if err is not None:
+        return code, dict(kw, error=pick(err, lang), error_i18n=err)
+    return code, dict(kw, ok=True, message=pick(msg, lang), message_i18n=msg)
 
 
 class App:
@@ -71,10 +89,10 @@ class App:
     def save_settings(self, body, user, ip, snap):
         raw = body.get("settings")
         if not isinstance(raw, dict):
-            raise ActionError("Data pengaturan tidak valid")
+            raise ActionError("Invalid settings data", "Data pengaturan tidak valid")
         changed = self.settings.update(raw)
         if not changed:
-            return "Tidak ada yang berubah."
+            return L("Nothing changed.", "Tidak ada yang berubah.")
         notes = []
         if self.actions and snap:
             cfg = self.settings.all()
@@ -88,24 +106,30 @@ class App:
                 for b in list(self.actions.blocked()):
                     if any(_in_net(b, n) for n in cfg["trusted"]):
                         self.actions.unblock_ip(b)
-                        notes.append("Blokir %s dibuka (kini tepercaya)." % b)
-        names = ", ".join(Settings.spec()[k]["label"] for k in changed)
-        return "Tersimpan: " + names + (". " + " ".join(notes) if notes else "")
+                        notes.append(L("%s unblocked (now trusted)." % b, "Blokir %s dibuka (kini tepercaya)." % b))
+        spec = Settings.spec()
+        names = {lg: ", ".join(pick(spec[k]["label"], lg) for k in changed) for lg in ("en", "id")}
+        saved = L("Saved: " + names["en"] + ".", "Tersimpan: " + names["id"] + ".")
+        return join(" ", saved, *notes)
 
-    def do_action(self, body, user, ip):
+    def do_action(self, body, user, ip, lang="en"):
+        """Jalankan tindakan. Pesan dikembalikan dalam bahasa `lang` (header X-Lang) dan dua bahasa."""
         name = str(body.get("action") or "")
         if name not in ACTION_NAMES:
-            return 400, {"error": "Tindakan tidak dikenal"}
+            return _res(400, lang, err=L("Unknown action", "Tindakan tidak dikenal"))
+        bg = name in BACKGROUND
         if self.demo:
             if name == "save_settings":
                 try:
                     self.settings.d.update(validate(body.get("settings") or {}))
                 except SettingsError as e:
-                    return 400, {"error": str(e)}
-            return 200, {"ok": True, "message": "Mode demo: tidak ada yang diubah di server (%s)." % ACTION_NAMES[name]}
+                    return _res(400, lang, err=text_of(e))
+            n = ACTION_NAMES[name]
+            return _res(200, lang, L("Demo mode: nothing was changed on the server (%s)." % n["en"],
+                                     "Mode demo: tidak ada yang diubah di server (%s)." % n["id"]))
         snap = self.collector.get()
         if not snap:
-            return 409, {"error": "Data belum siap, coba lagi sebentar"}
+            return _res(409, lang, err=L("Data not ready yet, try again shortly", "Data belum siap, coba lagi sebentar"))
         a = self.actions
         detail = ""
         cfg = self.settings.all()
@@ -145,11 +169,13 @@ class App:
             else:
                 msg = a.security_updates()
         except (ActionError, SettingsError, ValueError, TypeError) as e:
-            a.audit(user, ip, ACTION_NAMES[name], detail + (" — " if detail else "") + str(e), ok=False)
-            return 400, {"error": str(e)}
+            err = text_of(e)
+            a.audit(user, ip, ACTION_NAMES[name], join(" — ", detail, err), ok=False)
+            return _res(400, lang, err=err)
+        # Riwayat menyimpan teks dua bahasa (nama tindakan & rincian)
         a.audit(user, ip, ACTION_NAMES[name], detail or msg, ok=True)
         self.collector.kick()
-        return 200, {"ok": True, "message": msg}
+        return _res(200, lang, msg, background=bg)
 
 
 def main():

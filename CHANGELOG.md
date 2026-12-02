@@ -1,5 +1,11 @@
 # Catatan perubahan
 
+## 0.5.0
+
+- Dua bahasa: English dan Bahasa Indonesia. Pilihan bahasa ada di header (dan di pojok kanan atas halaman login); bawaannya English dan pilihan diingat di peramban.
+- Semua teks ikut berganti tanpa memuat ulang halaman: menu, pop-up konfirmasi dan hasil, Pengaturan, daftar "Perlu diperhatikan", saran port, pesan berhasil/gagal, judul proses latar belakang.
+- Angka dan tanggal mengikuti bahasa terpilih; Riwayat tindakan kini menyimpan teks dalam kedua bahasa.
+
 ## 0.4.0
 
 - Tampilan baru (sistem desain bersama gk-ui, gaya ACS-Pro): sidebar biru tua, header dengan pencarian, baris judul halaman; terkunci desktop 1280 px dan diperkecil otomatis pas layar, tanpa scroll ke samping.

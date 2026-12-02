@@ -4,48 +4,49 @@ import json
 import os
 import threading
 
+from .i18n import L, LError
 from .util import DATA_DIR, log
 
 PATH = os.path.join(DATA_DIR, "settings.json")
 
-# kunci: (bawaan, jenis, min, maks, label)
+# kunci: (bawaan, jenis, min, maks, label dua bahasa)
 SPEC = {
     # fail2ban (SSH)
-    "f2b_maxretry": (5, int, 2, 20, "Salah sandi sebelum diblokir"),
-    "f2b_findtime": (10, int, 1, 1440, "Dalam rentang (menit)"),
-    "f2b_bantime": (60, int, 5, 10080, "Lama blokir pertama (menit)"),
-    "f2b_increment": (True, bool, None, None, "Lama blokir naik bila mengulang"),
-    "f2b_maxtime": (168, int, 1, 8760, "Lama blokir maksimum (jam)"),
+    "f2b_maxretry": (5, int, 2, 20, L("Failed passwords before blocking", "Salah sandi sebelum diblokir")),
+    "f2b_findtime": (10, int, 1, 1440, L("Within (minutes)", "Dalam rentang (menit)")),
+    "f2b_bantime": (60, int, 5, 10080, L("First block duration (minutes)", "Lama blokir pertama (menit)")),
+    "f2b_increment": (True, bool, None, None, L("Block longer for repeat offenders", "Lama blokir naik bila mengulang")),
+    "f2b_maxtime": (168, int, 1, 8760, L("Maximum block duration (hours)", "Lama blokir maksimum (jam)")),
     # IP & jaringan tepercaya
-    "trusted": ([], "nets", None, 50, "IP/jaringan tepercaya"),
+    "trusted": ([], "nets", None, 50, L("Trusted IPs/networks", "IP/jaringan tepercaya")),
     # Port
-    "keep_open": ([], "ports", None, 50, "Port yang selalu dianggap wajib terbuka"),
-    "min_obs_hours": (24, int, 1, 720, "Lama pengamatan sebelum saran (jam)"),
-    "act_kb": (4, int, 1, 1024, "Batas lalu lintas nyata (KB per koneksi)"),
+    "keep_open": ([], "ports", None, 50, L("Ports always treated as must stay open", "Port yang selalu dianggap wajib terbuka")),
+    "min_obs_hours": (24, int, 1, 720, L("Observation time before suggesting (hours)", "Lama pengamatan sebelum saran (jam)")),
+    "act_kb": (4, int, 1, 1024, L("Real traffic threshold (KB per connection)", "Batas lalu lintas nyata (KB per koneksi)")),
     # Peringatan
-    "warn_ssh_fails": (1000, int, 10, 1000000, "Peringatan serangan SSH bila percobaan gagal 24 jam lebih dari"),
-    "warn_disk": (85, int, 50, 99, "Peringatan disk (%)"),
-    "warn_mem": (90, int, 50, 99, "Peringatan RAM (%)"),
+    "warn_ssh_fails": (1000, int, 10, 1000000, L("SSH attack warning when failed attempts in 24 hours exceed", "Peringatan serangan SSH bila percobaan gagal 24 jam lebih dari")),
+    "warn_disk": (85, int, 50, 99, L("Disk warning (%)", "Peringatan disk (%)")),
+    "warn_mem": (90, int, 50, 99, L("RAM warning (%)", "Peringatan RAM (%)")),
     # Pengumpulan
-    "interval": (60, int, 30, 600, "Interval pengumpulan data (detik)"),
-    "apt_hours": (6, int, 1, 48, "Cek pembaruan apt tiap (jam)"),
+    "interval": (60, int, 30, 600, L("Data collection interval (seconds)", "Interval pengumpulan data (detik)")),
+    "apt_hours": (6, int, 1, 48, L("Check apt updates every (hours)", "Cek pembaruan apt tiap (jam)")),
 }
 
 
-class SettingsError(ValueError):
-    pass
+class SettingsError(LError, ValueError):
+    """Nilai pengaturan salah; pesan dua bahasa."""
 
 
 def _net(x):
     x = str(x).strip()
     if not x:
-        raise SettingsError("Alamat kosong")
+        raise SettingsError("Empty address", "Alamat kosong")
     try:
         n = ipaddress.ip_network(x, strict=False)
     except ValueError:
-        raise SettingsError("Bukan IP/jaringan yang valid: %s" % x)
+        raise SettingsError("Not a valid IP/network: %s" % x, "Bukan IP/jaringan yang valid: %s" % x)
     if n.prefixlen < (8 if n.version == 4 else 32):
-        raise SettingsError("Jaringan terlalu luas: %s" % x)
+        raise SettingsError("Network too wide: %s" % x, "Jaringan terlalu luas: %s" % x)
     return str(n) if n.num_addresses > 1 else str(n.network_address)
 
 
@@ -54,7 +55,8 @@ def _port(x):
     num, _, proto = s.partition("/")
     proto = proto or "tcp"
     if proto not in ("tcp", "udp") or not num.isdigit() or not (0 < int(num) < 65536):
-        raise SettingsError("Format port salah: %s (contoh 2128 atau 2129/tcp atau 1194/udp)" % x)
+        raise SettingsError("Wrong port format: %s (e.g. 2128 or 2129/tcp or 1194/udp)" % x,
+                            "Format port salah: %s (contoh 2128 atau 2129/tcp atau 1194/udp)" % x)
     return "%d/%s" % (int(num), proto)
 
 
@@ -70,15 +72,15 @@ def validate(raw):
             try:
                 v = int(v)
             except (TypeError, ValueError):
-                raise SettingsError("%s harus angka" % label)
+                raise SettingsError("%s must be a number" % label["en"], "%s harus angka" % label["id"])
             if not (lo <= v <= hi):
-                raise SettingsError("%s harus %d–%d" % (label, lo, hi))
+                raise SettingsError("%s must be %d–%d" % (label["en"], lo, hi), "%s harus %d–%d" % (label["id"], lo, hi))
             out[k] = v
         else:
             items = v if isinstance(v, list) else str(v).replace(",", "\n").split("\n")
             items = [x for x in (str(i).strip() for i in items) if x]
             if len(items) > hi:
-                raise SettingsError("%s maksimal %d baris" % (label, hi))
+                raise SettingsError("%s: at most %d lines" % (label["en"], hi), "%s maksimal %d baris" % (label["id"], hi))
             conv = _net if typ == "nets" else _port
             out[k] = sorted(set(conv(x) for x in items), key=lambda z: (len(z), z))
     return out

@@ -11,6 +11,7 @@ import threading
 import time
 
 from . import usage as usage_mod
+from .i18n import L, num, pick
 from .util import DATA_DIR, log, read, run
 
 DAY = 86400
@@ -109,8 +110,11 @@ EXPECTED = {
     ("udp", 9993): "ZeroTier", ("udp", 41641): "Tailscale",
 }
 # Port yang berbahaya bila terbuka ke internet
-SENSITIVE = {27017: "MongoDB", 7557: "GenieACS NBI (tanpa login)", 3306: "MySQL", 5432: "PostgreSQL", 6379: "Redis",
+SENSITIVE = {27017: "MongoDB", 7557: L("GenieACS NBI (no login)", "GenieACS NBI (tanpa login)"), 3306: "MySQL", 5432: "PostgreSQL", 6379: "Redis",
              11211: "Memcached", 2375: "Docker API", 9200: "Elasticsearch"}
+NOTE_LOCAL = L("Only from inside the VPS", "Hanya dari dalam VPS")
+NOTE_INTERNAL = L("Internal network/VPN", "Jaringan internal/VPN")
+NOTE_OPEN = L("Open to the internet; check whether it is needed", "Terbuka ke internet, periksa apakah memang perlu")
 RE_PROC = re.compile(r'users:\(\("([^"]+)"')
 
 
@@ -246,7 +250,7 @@ def ports(ssh_ports, fw):
         if x["scope"] != "all":
             x["exposure"] = x["scope"]
             x["status"] = "ok"
-            x["note"] = "Hanya dari dalam VPS" if x["scope"] == "local" else "Jaringan internal/VPN"
+            x["note"] = NOTE_LOCAL if x["scope"] == "local" else NOTE_INTERNAL
             out.append(x)
             continue
         v = fw_verdict(fw, x["proto"], x["port"])
@@ -256,23 +260,24 @@ def ports(ssh_ports, fw):
             label = "SSH"
         x["essential"] = label or ""
         if v == "blocked":
-            x["status"], x["note"] = "ok", "Diblokir firewall VPS"
+            x["status"], x["note"] = "ok", L("Blocked by the VPS firewall", "Diblokir firewall VPS")
         elif label:
             x["status"], x["note"] = "ok", label
         elif x["port"] in SENSITIVE:
-            x["status"], x["note"] = "crit", SENSITIVE[x["port"]] + " terbuka ke internet"
+            sv = SENSITIVE[x["port"]]
+            x["status"], x["note"] = "crit", L(pick(sv, "en") + " open to the internet", pick(sv, "id") + " terbuka ke internet")
         else:
-            x["status"], x["note"] = "warn", "Terbuka ke internet, periksa apakah memang perlu"
+            x["status"], x["note"] = "warn", NOTE_OPEN
         out.append(x)
     return out
 
 
 # ---------------------------------------------------------------- Layanan
-UNITS = [("ssh", "SSH"), ("gerbangku", "Panel Gerbangku"), ("xl2tpd", "L2TP"), ("strongswan-starter", "IPsec"),
+UNITS = [("ssh", "SSH"), ("gerbangku", L("Gerbangku panel", "Panel Gerbangku")), ("xl2tpd", "L2TP"), ("strongswan-starter", "IPsec"),
          ("ipsec", "IPsec"), ("wg-quick@wg0", "WireGuard"), ("zerotier-one", "ZeroTier"),
          ("mikrotik-monitor", "NOC Monitor"), ("genieacs-cwmp", "GenieACS CWMP"), ("genieacs-nbi", "GenieACS NBI"),
          ("genieacs-fs", "GenieACS FS"), ("genieacs-ui", "GenieACS UI"), ("mongod", "MongoDB"),
-         ("fail2ban", "fail2ban"), ("unattended-upgrades", "Pembaruan otomatis"), ("tailscaled", "Tailscale"),
+         ("fail2ban", "fail2ban"), ("unattended-upgrades", L("Automatic updates", "Pembaruan otomatis")), ("tailscaled", "Tailscale"),
          ("vps-guard", "VPS Guard")]
 CORE = {"ssh", "gerbangku"}
 
@@ -290,9 +295,10 @@ def services():
         d = info.get(u) or {}
         if d.get("LoadState") != "loaded":
             continue
-        if label in seen_label and d.get("ActiveState") != "active":
+        key = pick(label, "en")
+        if key in seen_label and d.get("ActiveState") != "active":
             continue  # IPsec: tampilkan satu saja
-        seen_label.add(label)
+        seen_label.add(key)
         res.append({"unit": u, "label": label, "active": d.get("ActiveState", ""), "sub": d.get("SubState", "")})
     return res
 
@@ -334,88 +340,122 @@ def updates():
 
 # ---------------------------------------------------------------- Penilaian
 def _n(x):
-    return "{:,}".format(x).replace(",", ".")
+    return num(x, "id")
 
 
 def checks(s, cfg=None):
+    """Daftar "Perlu diperhatikan". Judul/rincian/saran berupa teks dua bahasa {"en", "id"}."""
     cfg = cfg or {}
     warn_fails = cfg.get("warn_ssh_fails", 1000)
     warn_disk = cfg.get("warn_disk", 85)
     warn_mem = cfg.get("warn_mem", 90)
     out = []
 
-    def add(level, title, detail, hint="", action=None):
-        out.append({"level": level, "title": title, "detail": detail, "hint": hint, "action": action})
+    def add(level, title, detail="", hint="", action=None):
+        out.append({"level": level, "title": title, "detail": detail or "", "hint": hint or "", "action": action})
+
+    def banned():
+        return f2b["banned"] if f2b["banned"] is not None else "?"
 
     c, f2b, ssh = s["sshd"], s["fail2ban"], s["ssh"]
     pw = c.get("passwordauthentication") == "yes"
     root = c.get("permitrootlogin") in ("yes",)
+    f2b_act = {"action": "fail2ban_enable" if f2b.get("installed") else "fail2ban_install"}
     if not c.get("ok"):
-        add("warn", "Pengaturan SSH tidak terbaca", "sshd -T gagal dijalankan", "")
+        add("warn", L("SSH settings could not be read", "Pengaturan SSH tidak terbaca"),
+            L("sshd -T failed to run", "sshd -T gagal dijalankan"))
     elif pw and root and not f2b["active"]:
-        add("crit", "Root bisa login dengan sandi tanpa pelindung",
-            "%s percobaan sandi gagal dalam 24 jam dari %s IP, dan fail2ban tidak aktif." % (_n(ssh["fails"]), _n(ssh["unique_ips"])),
-            "Pasang fail2ban, atau matikan login sandi setelah kunci SSH siap.", {"action": "fail2ban_enable" if f2b.get("installed") else "fail2ban_install"})
+        add("crit", L("Root can log in with a password and nothing protects it",
+                      "Root bisa login dengan sandi tanpa pelindung"),
+            L("%s failed password attempts in 24 hours from %s IPs, and fail2ban is not active."
+              % (num(ssh["fails"], "en"), num(ssh["unique_ips"], "en")),
+              "%s percobaan sandi gagal dalam 24 jam dari %s IP, dan fail2ban tidak aktif."
+              % (_n(ssh["fails"]), _n(ssh["unique_ips"]))),
+            L("Install fail2ban, or turn off password login once your SSH key is ready.",
+              "Pasang fail2ban, atau matikan login sandi setelah kunci SSH siap."), f2b_act)
     elif pw and not f2b["active"]:
-        add("warn", "Login SSH dengan sandi aktif tanpa fail2ban", "IP yang menebak sandi tidak diblokir otomatis.",
-            "Pasang fail2ban.", {"action": "fail2ban_enable" if f2b.get("installed") else "fail2ban_install"})
+        add("warn", L("SSH password login is on without fail2ban", "Login SSH dengan sandi aktif tanpa fail2ban"),
+            L("IPs guessing passwords are not blocked automatically.", "IP yang menebak sandi tidak diblokir otomatis."),
+            L("Install fail2ban.", "Pasang fail2ban."), f2b_act)
     elif pw and ssh["fails"] > warn_fails:
-        add("warn", "Serangan SSH tinggi walau fail2ban aktif",
-            "%s percobaan gagal dalam 24 jam (batas peringatan %s); %s IP sedang diblokir." % (
-                _n(ssh["fails"]), _n(warn_fails), f2b["banned"] if f2b["banned"] is not None else "?"),
-            "Matikan login SSH dengan sandi bila kunci SSH sudah siap.",
+        add("warn", L("Heavy SSH attacks even with fail2ban active", "Serangan SSH tinggi walau fail2ban aktif"),
+            L("%s failed attempts in 24 hours (warning threshold %s); %s IPs currently blocked."
+              % (num(ssh["fails"], "en"), num(warn_fails, "en"), banned()),
+              "%s percobaan gagal dalam 24 jam (batas peringatan %s); %s IP sedang diblokir."
+              % (_n(ssh["fails"]), _n(warn_fails), banned())),
+            L("Turn off SSH password login once your SSH key is ready.",
+              "Matikan login SSH dengan sandi bila kunci SSH sudah siap."),
             {"action": "ssh_password_off"} if c.get("root_keys", 0) > 0 else None)
     elif pw:
-        add("ok", "Login SSH dilindungi fail2ban",
-            "Login sandi masih aktif; %s IP sedang diblokir." % (f2b["banned"] if f2b["banned"] is not None else "?"), "")
+        add("ok", L("SSH login is protected by fail2ban", "Login SSH dilindungi fail2ban"),
+            L("Password login is still on; %s IPs currently blocked." % banned(),
+              "Login sandi masih aktif; %s IP sedang diblokir." % banned()))
     else:
-        add("ok", "SSH hanya menerima kunci", "Login dengan sandi dimatikan.", "")
+        add("ok", L("SSH accepts keys only", "SSH hanya menerima kunci"),
+            L("Password login is turned off.", "Login dengan sandi dimatikan."))
     if c.get("ok") and c.get("root_keys", 0) == 0 and not pw:
-        add("warn", "Tidak ada kunci SSH root", "authorized_keys root kosong.", "")
+        add("warn", L("No SSH key for root", "Tidak ada kunci SSH root"),
+            L("root's authorized_keys is empty.", "authorized_keys root kosong."))
 
     for p in s["ports"]:
         sg = p.get("suggest") or {}
         name = "Port %s/%s (%s)" % (p["port"], p["proto"].upper(), p["proc"] or "?")
         act = {"action": "close_port", "proto": p["proto"], "port": p["port"]}
         if p["status"] == "crit":
-            add("crit", name + " terbuka ke internet", p["note"] + ".",
-                "Layanan ini tidak seharusnya terbuka ke internet. Tutup dari internet.", act)
+            add("crit", L(name + " is open to the internet", name + " terbuka ke internet"),
+                L(pick(p["note"], "en") + ".", pick(p["note"], "id") + "."),
+                L("This service should not be reachable from the internet. Close it to the internet.",
+                  "Layanan ini tidak seharusnya terbuka ke internet. Tutup dari internet."), act)
         elif sg.get("code") in ("suggest_close", "unused"):
-            add("warn", name + " sebaiknya ditutup dari internet", sg["text"], "", act)
+            add("warn", L(name + " should be closed to the internet", name + " sebaiknya ditutup dari internet"),
+                sg["text"], "", act)
     watching = [p for p in s["ports"] if (p.get("suggest") or {}).get("code") == "watching"]
     if watching:
-        add("info", "%d port terbuka sedang diamati" % len(watching),
+        add("info", L("%d open port%s under observation" % (len(watching), "" if len(watching) == 1 else "s"),
+                      "%d port terbuka sedang diamati" % len(watching)),
             ", ".join("%s/%s (%s)" % (p["port"], p["proto"].upper(), p["proc"] or "?") for p in watching),
-            "Saran tutup/biarkan muncul setelah 24 jam pengamatan.")
+            L("Close/keep suggestions appear after 24 hours of observation.",
+              "Saran tutup/biarkan muncul setelah 24 jam pengamatan."))
     if s["firewall"]["ok"] and s["firewall"]["policy"] == "ACCEPT":
-        add("info", "Kebijakan firewall INPUT: ACCEPT",
-            "Port yang tidak diblokir aturan khusus bisa diakses dari internet. Firewall provider VPS tidak terlihat dari sini.", "")
+        add("info", L("Firewall INPUT policy: ACCEPT", "Kebijakan firewall INPUT: ACCEPT"),
+            L("Ports not blocked by a specific rule can be reached from the internet. "
+              "The VPS provider's firewall is not visible from here.",
+              "Port yang tidak diblokir aturan khusus bisa diakses dari internet. "
+              "Firewall provider VPS tidak terlihat dari sini."))
 
     bad = [x for x in s["services"] if x["active"] != "active" and x["unit"] != "vps-guard"]
     for x in bad:
         lvl = "crit" if x["unit"] in CORE or x["active"] == "failed" else "warn"
-        add(lvl, "Layanan %s %s" % (x["label"], "gagal" if x["active"] == "failed" else "tidak aktif"),
+        failed = x["active"] == "failed"
+        add(lvl, L("Service %s %s" % (pick(x["label"], "en"), "failed" if failed else "is not active"),
+                   "Layanan %s %s" % (pick(x["label"], "id"), "gagal" if failed else "tidak aktif")),
             "%s: %s" % (x["unit"], x["active"] or "?"), "journalctl -u %s -n 50" % x["unit"])
 
     u = s["updates"]
     if u.get("security"):
-        add("warn", "%d pembaruan keamanan tertunda" % u["security"], "%d paket bisa diperbarui." % u["total"], "",
-            {"action": "security_updates"})
+        add("warn", L("%d pending security update%s" % (u["security"], "" if u["security"] == 1 else "s"),
+                      "%d pembaruan keamanan tertunda" % u["security"]),
+            L("%d package%s can be upgraded." % (u["total"], "" if u["total"] == 1 else "s"),
+              "%d paket bisa diperbarui." % u["total"]), "", {"action": "security_updates"})
     sy = s["system"]
     if sy["reboot"]:
-        add("warn", "VPS perlu reboot", "Ada pembaruan kernel/pustaka yang baru aktif setelah reboot.", "")
+        add("warn", L("VPS needs a reboot", "VPS perlu reboot"),
+            L("Some kernel/library updates only take effect after a reboot.",
+              "Ada pembaruan kernel/pustaka yang baru aktif setelah reboot."))
     if sy["disk_total"]:
         pct = sy["disk_used"] * 100 / sy["disk_total"]
         if pct >= warn_disk:
-            add("crit" if pct >= 95 else "warn", "Disk terpakai %d%%" % pct, "Sisa ruang hampir habis.", "")
+            add("crit" if pct >= 95 else "warn", L("Disk %d%% used" % pct, "Disk terpakai %d%%" % pct),
+                L("Free space is running out.", "Sisa ruang hampir habis."))
     if sy["mem_total"] and sy["mem_used"] * 100 / sy["mem_total"] >= warn_mem:
-        add("warn", "RAM terpakai %d%%" % (sy["mem_used"] * 100 / sy["mem_total"]), "", "")
+        pm = sy["mem_used"] * 100 / sy["mem_total"]
+        add("warn", L("RAM %d%% used" % pm, "RAM terpakai %d%%" % pm))
     new = [x for x in ssh["logins"] if x.get("new")]
     if new:
-        add("warn", "Login SSH dari IP baru", ", ".join(sorted({x["ip"] for x in new})),
-            "Pastikan login itu memang Anda.")
+        add("warn", L("SSH login from a new IP", "Login SSH dari IP baru"), ", ".join(sorted({x["ip"] for x in new})),
+            L("Make sure that login was really you.", "Pastikan login itu memang Anda."))
     if not out or all(x["level"] in ("ok", "info") for x in out):
-        add("ok", "Tidak ada masalah mendesak", "", "")
+        add("ok", L("No urgent issues", "Tidak ada masalah mendesak"))
     order = {"crit": 0, "warn": 1, "info": 2, "ok": 3}
     out.sort(key=lambda x: order[x["level"]])
     crit = sum(1 for x in out if x["level"] == "crit")
@@ -501,9 +541,11 @@ class Collector(threading.Thread):
         # Port terbuka ke internet (atau ditutup VPS Guard) diamati lewat penghitung firewall
         for p in plist:
             if (p["proto"], p["port"]) in keep and p["scope"] == "all" and not p.get("essential"):
-                p.update(essential="Ditetapkan di Pengaturan", status="ok", note="Ditetapkan wajib terbuka di Pengaturan")
+                p.update(essential=L("Set in Settings", "Ditetapkan di Pengaturan"), status="ok",
+                         note=L("Marked as must stay open in Settings", "Ditetapkan wajib terbuka di Pengaturan"))
             if (p["proto"], p["port"]) in closed:
-                p.update(closed=True, exposure="filtered", status="ok", note="Ditutup dari internet oleh VPS Guard")
+                p.update(closed=True, exposure="filtered", status="ok",
+                         note=L("Closed to the internet by VPS Guard", "Ditutup dari internet oleh VPS Guard"))
         watch = [(p["proto"], p["port"]) for p in plist if p["exposure"] in ("internet", "unknown") or p.get("closed")][:40]
         if self.fwall:
             try:
