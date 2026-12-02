@@ -1,5 +1,9 @@
 # Catatan perubahan
 
+## 0.5.5
+
+- Halaman masuk ditata sama dengan aplikasi lain: logo dan nama di dalam kartu, tanpa judul, kolom isian dan tombol lebih besar. Ikon mata untuk melihat sandi kini ada di dalam kolom Password.
+
 ## 0.5.4
 
 - Dasbor hanya meringkas: baris "Perlu diperhatikan" tidak lagi menjalankan tindakan. Klik baris → halaman terkait terbuka (Port, SSH, Layanan & sistem) dan bagian/baris yang dimaksud disorot; tindakannya dilakukan di sana.

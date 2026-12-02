@@ -13,6 +13,8 @@
     document.title = TITLE[lang];
     var sel = document.getElementById('langSel');
     if (sel) sel.value = lang;
+    var eye = document.querySelector('.pweye');
+    if (eye) { var t = lang === 'id' ? 'Lihat sandi' : 'Show password'; eye.title = t; eye.setAttribute('aria-label', t); }
   }
   apply(lang);
 
@@ -25,3 +27,11 @@
     });
   });
 })();
+
+// ikon mata di dalam kolom sandi: lihat / sembunyikan sandi
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('.pweye'); if (!b) return;
+  var i = document.getElementById(b.getAttribute('data-eye')); if (!i) return;
+  i.type = i.type === 'password' ? 'text' : 'password';
+  b.classList.toggle('on', i.type === 'text');
+});
