@@ -1,5 +1,12 @@
 # Catatan perubahan
 
+## 0.3.2
+
+- Proses latar belakang (pembaruan keamanan, pasang fail2ban) tetap terlihat dan tidak bisa dijalankan dobel walaupun VPS Guard di-restart atau diperbarui.
+- Sebelum memulai, VPS Guard memeriksa apakah apt/dpkg sedang dipakai proses lain.
+- Status selesai/gagal diambil dari kode keluar proses (sebelumnya "Lock file is already taken" tetap tertulis selesai).
+- Log tiap proses disimpan terpisah, tidak saling menimpa.
+
 ## 0.3.1
 
 - IP penyerang tampil penuh (tidak terpotong).

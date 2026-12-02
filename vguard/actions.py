@@ -167,7 +167,7 @@ class Actions:
                   "if ! command -v fail2ban-client >/dev/null; then apt-get update -q; apt-get install -y -q fail2ban; fi\n"
                   "install -d /etc/fail2ban/jail.d\ninstall -m 644 '%s' '%s'\n"
                   "systemctl enable fail2ban >/dev/null 2>&1\nsystemctl restart fail2ban\nsleep 2\n"
-                  "fail2ban-client status sshd\necho SELESAI\n" % (jf, JAIL))
+                  "fail2ban-client status sshd\n" % (jf, JAIL))
         return self.start_job("fail2ban", "Pasang & aktifkan fail2ban", script)
 
     def fail2ban_reconfigure(self, ssh_ports, ignore, cfg):
@@ -233,19 +233,50 @@ class Actions:
     def security_updates(self):
         script = ("export DEBIAN_FRONTEND=noninteractive\napt-get update -q\n"
                   "if command -v unattended-upgrade >/dev/null; then unattended-upgrade -v; "
-                  "else apt-get -y -q upgrade; fi\necho SELESAI\n")
+                  "else apt-get -y -q upgrade; fi\n")
         return self.start_job("updates", "Pasang pembaruan keamanan", script)
 
     # ------------------------------------------------------------ job latar belakang (systemd-run)
+    @staticmethod
+    def apt_busy():
+        """Proses apt/dpkg/unattended-upgrade lain yang sedang berjalan (selain milik sistem yang menunggu)."""
+        code, out = run(["ps", "-eo", "pid,args"])
+        busy = []
+        for ln in out.splitlines()[1:]:
+            args = ln.strip().split(None, 1)[-1] if ln.strip() else ""
+            if "--wait-for-signal" in args:
+                continue  # unattended-upgrade-shutdown yang hanya menunggu
+            if re.search(r"(^|/)(apt-get|apt|dpkg|unattended-upgrade)( |$)", args):
+                busy.append(args[:80])
+        return busy
+
+    @staticmethod
+    def running_units():
+        code, out = run(["systemctl", "list-units", "--type=service", "--state=active,activating", "--no-legend",
+                         "--plain", "vps-guard-*"])
+        return [ln.split()[0] for ln in out.splitlines() if ln.strip().startswith("vps-guard-")]
+
+    def _save_job(self):
+        try:
+            os.makedirs(JOBDIR, exist_ok=True)
+            _write(os.path.join(JOBDIR, "current.json"), json.dumps(self.job or {}), 0o600)
+        except OSError as e:
+            log.warning("gagal menyimpan status proses: %s", e)
+
     def start_job(self, kind, title, script):
         with self.lock:
-            if self.job_status().get("running"):
-                raise ActionError("Masih ada proses lain berjalan: %s" % self.job["title"])
+            if self.job_status().get("running") or self.running_units():
+                raise ActionError("Masih ada proses VPS Guard yang berjalan. Tunggu sampai selesai.")
+            busy = self.apt_busy()
+            if busy:
+                raise ActionError("apt/dpkg sedang dipakai proses lain (%s). Coba lagi setelah selesai." % busy[0])
             os.makedirs(JOBDIR, exist_ok=True)
             jid = "%d" % time.time()
-            sh = os.path.join(JOBDIR, kind + ".sh")
-            lg = os.path.join(JOBDIR, kind + ".log")
-            _write(sh, "#!/bin/bash\n" + script, 0o700)
+            sh = os.path.join(JOBDIR, "%s-%s.sh" % (kind, jid))
+            lg = os.path.join(JOBDIR, "%s-%s.log" % (kind, jid))
+            # Hasil ditentukan kode keluar skrip, bukan sekadar sampai di akhir
+            _write(sh, "#!/bin/bash\n( %s ) ; rc=$?\nif [ $rc -eq 0 ]; then echo VG-SELESAI; else echo \"VG-GAGAL (kode $rc)\"; fi\nexit $rc\n"
+                   % script.strip().replace("\n", "\n  "), 0o700)
             _write(lg, "", 0o600)
             unit = "vps-guard-%s-%s" % (kind, jid)
             # systemd-run: proses tetap jalan walaupun VPS Guard di-restart
@@ -254,16 +285,43 @@ class Actions:
             if code != 0:
                 raise ActionError("Gagal memulai proses latar belakang")
             self.job = {"id": jid, "kind": kind, "title": title, "unit": unit, "log": lg, "started": int(time.time())}
+            self._save_job()
+            # bersihkan berkas proses lama (simpan 10 terakhir)
+            olds = sorted(f for f in os.listdir(JOBDIR) if f.endswith((".sh", ".log")))
+            for f in olds[:-20]:
+                try:
+                    os.remove(os.path.join(JOBDIR, f))
+                except OSError:
+                    pass
             return "%s dimulai di latar belakang." % title
 
     def job_status(self):
+        if not self.job:
+            try:  # proses dari sebelum VPS Guard di-restart
+                with open(os.path.join(JOBDIR, "current.json")) as f:
+                    self.job = json.load(f) or None
+            except Exception:
+                self.job = None
+        if not self.job:
+            units = self.running_units()  # proses dari versi lama yang belum mencatat current.json
+            if units:
+                kind = units[0].split("-")[2] if units[0].count("-") >= 3 else "job"
+                self.job = {"id": "", "kind": kind, "unit": units[0].replace(".service", ""),
+                            "title": "Pasang pembaruan keamanan" if kind == "updates" else "Proses VPS Guard",
+                            "log": os.path.join(JOBDIR, kind + ".log"), "started": int(time.time())}
         j = self.job
         if not j:
             return {}
         _, st = run(["systemctl", "is-active", j["unit"]])
-        st = st.strip()
-        running = st in ("active", "activating")
+        running = st.strip() in ("active", "activating")
         tail = read(j["log"])[-4000:]
-        ok = None if running else ("SELESAI" in tail)
+        if running:
+            ok = None
+        elif "VG-SELESAI" in tail:
+            ok = True
+        elif "VG-GAGAL" in tail:
+            ok = False
+        else:
+            ok = "SELESAI" in tail and "Lock file is already taken" not in tail  # format versi lama
         return {"title": j["title"], "kind": j["kind"], "started": j["started"], "running": running, "ok": ok,
-                "log": tail}
+                "log": tail.replace("VG-SELESAI", "Selesai.").replace("VG-GAGAL", "Gagal")}
