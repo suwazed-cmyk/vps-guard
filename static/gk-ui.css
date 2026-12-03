@@ -63,12 +63,14 @@ button{cursor:pointer}
 .gk-brand small{display:block;color:var(--nav-muted);font-size:11.5px;line-height:1.2}
 .gk-nav{flex:1;overflow:auto;padding:10px 10px 12px}
 .gk-nav-label{padding:14px 10px 6px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--nav-muted)}
-.gk-nav a,.gk-nav button{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;margin:1px 0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--nav-text);font-size:13.5px;font-weight:500;text-align:left;text-decoration:none!important}
-.gk-nav a svg,.gk-nav button svg{width:17px;height:17px;flex:none;opacity:.85}
+.gk-nav a,.gk-nav button{display:flex;align-items:center;gap:11px;width:100%;padding:9px 12px;margin:2px 0;border:0;border-radius:9px;background:transparent;color:var(--nav-text);font-size:14px;font-weight:500;text-align:left;text-decoration:none!important}
+.gk-nav a svg,.gk-nav button svg{width:18px;height:18px;flex:none;opacity:.85}
 /* nama menu panjang: lebar sidebar tetap; teks turun ke baris kedua, lalu dipotong "…" (nama lengkap di tooltip) */
 .gk-nav-t{min-width:0;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .gk-nav a:hover,.gk-nav button:hover{background:var(--nav-2);color:#fff}
-.gk-nav a.on{background:var(--nav-2);color:#fff;font-weight:600;box-shadow:inset 3px 0 0 var(--primary)}
+/* menu aktif: blok biru penuh, teks putih tebal (jelas terlihat) */
+.gk-nav a.on,.gk-nav a.on:hover{background:var(--primary);color:#fff;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.gk-nav a.on svg{opacity:1}
 .gk-nav .gk-badge{margin-left:auto;font-family:var(--mono);font-size:10.5px;font-weight:600;padding:2px 6px;border-radius:5px;background:var(--nav-line);color:#e2e8f0}
 .gk-nav .gk-badge.bad{background:#7f1d1d;color:#fecaca}
 .gk-side-foot{padding:12px 18px;border-top:1px solid var(--nav-line);font-size:11.5px;color:var(--nav-muted);display:flex;justify-content:space-between;gap:8px}
